@@ -77,3 +77,21 @@ class Tests(unittest.TestCase):
         edit(d,'Entity 1','讀取','說明')
         self.assertEqual(d['relations'][0][0],'讀取')
         self.assertNotIn(next_title(d),d['entities'])
+
+    def test_language_settings(self):
+        import language, tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from studio import demo,brief
+        with tempfile.TemporaryDirectory() as tmp, patch.object(language,'settings',Path(tmp)/'language.json'), patch.object(language,'active','zh-TW'):
+            original=demo()
+            language.active='en'
+            language.save()
+            language.active='zh-TW'
+            language.load()
+            self.assertIn('Build report',demo()['entities'])
+            self.assertIn('合併報表',brief(original))
+            self.assertIn('## Execution plan',brief(original))
+            language.settings.write_text('invalid')
+            language.load()
+            self.assertIn('## 執行計畫',brief(original))
