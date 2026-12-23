@@ -26,3 +26,16 @@ class Tests(unittest.TestCase):
         del doc['entities']['START']
         with self.assertRaises(ValueError):validate(doc)
         with self.assertRaises(ValueError):project(' ')
+
+
+    def test_notes_and_edges(self):
+        from studio import demo,link,drop_node
+        d=demo()
+        self.assertIsNone(link(d,'Truck','START'))
+        self.assertIsNone(link(d,'Truck','Truck'))
+        self.assertEqual(link(d,'Truck','PostgreSQL'),3)
+        self.assertIn('只列出可派遣的車輛。',brief(validate(json.loads(json.dumps(d)))))
+        drop_node(d,'Truck')
+        validate(d)
+        self.assertNotIn('Truck',d['notes'])
+        self.assertEqual(len(d['relations']),1)
