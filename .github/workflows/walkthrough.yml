@@ -15,13 +15,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth imagemagick python3-tk fonts-noto-cjk
           xvfb-run -a -s "-screen 0 1260x800x24" /usr/bin/python3 record_demo.py
-          for file in docs/reading.gif docs/picnic.gif; do
+          for file in docs/quotes.gif docs/industry.gif; do
             test "$(identify "$file" | wc -l)" -ge 18
           done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/reading.gif docs/picnic.gif
+          git add docs/quotes.gif docs/industry.gif
           git rm --ignore-unmatch docs/dispatch.gif
-          git diff --cached --quiet || git commit -m "Refresh reading and picnic walkthroughs from live editor"
+          git diff --cached --quiet || git commit -m "Refresh quotes and industry walkthroughs from live editor"
           git pull --rebase origin main
           git push origin HEAD:main
