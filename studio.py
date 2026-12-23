@@ -1,7 +1,11 @@
+from reader import Reader, BlockEditor
 import language
 from language import tr
 import json
 import tkinter as tk
+from tkinter import ttk
+from urllib.parse import quote
+import posixpath
 from tkinter import messagebox as msg, filedialog as fd, simpledialog as sd
 from pathlib import Path
 
@@ -29,7 +33,33 @@ def validate(d):
         values=d.get(key,{})
         if not isinstance(values,dict) or any(k not in nodes or not isinstance(v,str) for k,v in values.items()):
             raise ValueError(key)
+    check_folders(d)
     return d
+
+def check_folders(d):
+    folders=d.get('folders',[])
+    mapping=d.get('node_dirs',{})
+    if not isinstance(folders,list) or not isinstance(mapping,dict):raise ValueError('folders')
+    seen=set()
+    for path in folders:
+        if not isinstance(path,str):raise ValueError('folder')
+        parent,_,name=path.rpartition('/')
+        if (not name or path.startswith('/') or (parent and parent not in folders)
+            or name!=name.strip() or name.endswith('.') or path.casefold() in seen
+            or re.search(r'[<>:"\\|?*\x00-\x1f]',name)
+            or re.fullmatch(r'CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]',name.split('.')[0].rstrip(),re.I)):
+            raise ValueError(tr('資料夾名稱無效或重複')+' '+path)
+        seen.add(path.casefold())
+    if any(k not in d['entities'] or k==d.get('start') or v not in folders for k,v in mapping.items()):
+        raise ValueError('node_dirs')
+
+def ensure_dirs(d,base,create=True):
+    check_folders(d)
+    for rel in ['',*sorted(d.get('folders',[]))]:
+        p=base/rel
+        if p.is_symlink() or (p.exists() and (not p.is_dir() or getattr(p.stat(follow_symlinks=False),'st_file_attributes',0)&1024)):
+            raise ValueError(str(p))
+        if create:p.mkdir(exist_ok=True)
 
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from graphlib import TopologicalSorter, CycleError
@@ -47,7 +77,7 @@ def edit(d,k,title,desc):
     if not title or '\n' in title or (k!=title and (title in d['entities'] or title.upper()=='START')):
         raise ValueError(tr('標題須為唯一的單行文字，START 為保留字'))
     if k!=title:
-        for key in ('entities','notes','kinds','file_ids'):
+        for key in ('entities','notes','kinds','file_ids','node_dirs'):
             if key in d:d[key]={title if name==k else name:v for name,v in d[key].items()}
         for edge in d['relations']:
             for i in (0,2):
@@ -103,6 +133,36 @@ def md_ids(d):
         if k not in ids:ids[k]='node-'+uuid.uuid4().hex[:12]
     return ids
 
+def directory_project(root, by_type=False):
+    root=Path(root).resolve()
+    groups={}
+    def fail(error):
+        raise error
+    for base,dirs,files in os.walk(root,onerror=fail):
+        dirs[:]=[name for name in dirs if name not in {'.git','__pycache__','.venv','node_modules'}
+                 and not (Path(base)/name).is_symlink()]
+        for name in files:
+            path=Path(base)/name
+            if path.is_symlink() or not path.is_file():continue
+            rel=path.relative_to(root)
+            key=(rel.suffix.lower() or tr('無副檔名')) if by_type else rel.parent.as_posix()
+            groups.setdefault(key,[]).append(rel.as_posix())
+    if not groups:raise ValueError(tr('目錄內沒有可分類的檔案'))
+    d=project(root.name or str(root))
+    d['summary']=tr('依副檔名分類' if by_type else '依目錄分類')+f" · {len(groups)} / {sum(map(len,groups.values()))} "+tr('個檔案')
+    # Keep coordinates inside the v2 canvas, batching very large inventories.
+    keys=sorted(groups,key=str.casefold)
+    size=(len(keys)+29)//30
+    batches=[keys[i:i+size] for i in range(0,len(keys),size)]
+    d['entities']['START'][1]=40+80*(len(batches)-1)
+    for i,batch in enumerate(batches):
+        title=tr('分類')+f' {i+1} · '+(batch[0] if len(batch)==1 else f'{batch[0]} … {batch[-1]}')
+        desc='\n\n'.join(f'{key} ({len(groups[key])})\n'+'\n'.join(sorted(groups[key],key=str.casefold)) for key in batch)
+        d['entities'][title]=[430,40+160*i,desc,'']
+        d['relations'].append(['START',tr('分類'),title])
+    md_ids(d)
+    return validate(d)
+
 def folder(path):
     path=Path(path)
     return path.parent/(path.stem+'.spec')
@@ -110,10 +170,12 @@ def folder(path):
 def docs(d):
     deps=dependencies(d)
     ids=md_ids(d)
-    names={k:('START' if k==d.get('start') else ids[k])+'.md' for k in deps}
-    def ref(k):
+    names={k:posixpath.join(d.get('node_dirs',{}).get(k,''),('START' if k==d.get('start') else ids[k])+'.md') for k in deps}
+    def url(filename,source):
+        return quote(posixpath.relpath(filename,posixpath.dirname(names[source]) if source is not None else '.'))
+    def ref(k,source=None):
         title=re.sub(r'([\\[\]`*_])',r'\\\1',k.replace('\n',' '))
-        return f'[{title}]({names[k]})'
+        return f'[{title}]({url(names[k],source)})'
     pages={}
     title=d.get('project','AIL')
     listing=['# '+title,d.get('summary',''),tr('從目標節點開始，必要時再沿連結讀取上下游。以本索引為準。'),
@@ -123,10 +185,10 @@ def docs(d):
     ins={k:[] for k in deps}
     outs={k:[] for k in deps}
     for a,r,b in d['relations']:
-        ins[b].append('- '+ref(a)+' · '+r)
-        outs[a].append('- '+ref(b)+' · '+r)
+        ins[b].append('- '+ref(a,b)+' · '+r)
+        outs[a].append('- '+ref(b,a)+' · '+r)
     for k in deps:
-        data=['# '+k,'['+tr('專案索引')+'](INDEX.md) · '+title,
+        data=['# '+k,'['+tr('專案索引')+']('+url('INDEX.md',k)+') · '+title,
               description(d,k) or (d.get('summary','') if k==d.get('start') else ''),
               '## '+tr('前置步驟（全部成功後開始）'),'\n'.join(ins[k]) or tr('入口'),
               '## '+tr('下一步'),'\n'.join(outs[k]) or tr('流程終點')]
@@ -157,25 +219,36 @@ def write_md(p,data,expected):
     try:os.replace(f.name,p)
     finally:Path(f.name).unlink(missing_ok=True)
 
+def existing_page(d,base,p):
+    if p.is_symlink():raise ValueError(str(p))
+    if p.exists() or p.name in ('INDEX.md','START.md'):return p
+    matches=[base/f/p.name for f in ['',*d.get('folders',[])] if (base/f/p.name).is_file()]
+    if len(matches)>1 or any(x.is_symlink() for x in matches):raise ValueError(str(p))
+    return matches[0] if matches else p
+
 def export_pages(d,base):
     pages,names=docs(d)
-    if base.is_symlink():raise ValueError(str(base))
-    base.mkdir(exist_ok=True)
+    ensure_dirs(d,base)
     changes=[]
     for filename,body in pages.items():
         p=base/filename
-        if p.is_symlink():raise ValueError(str(p))
-        raw,note=unpack_md(p) if p.exists() else (None,'')
+        old=existing_page(d,base,p)
+        raw,note=unpack_md(old) if old.exists() else (None,'')
         data=pack_md(body,note)
-        if data!=raw:changes.append((p,data,raw))
-    for args in reversed(changes):write_md(*args)
+        if data!=raw or old!=p:changes.append((p,data,raw,old))
+    for p,data,raw,old in reversed(changes):
+        if old!=p:
+            if p.exists() or old.is_symlink() or unpack_md(old)[0]!=raw:raise ValueError(str(old))
+            old.rename(p)
+        write_md(p,data,raw)
     return names,len(changes)
 
 def full_md(d,path):
     data=brief(d)
     if path and folder(path).is_dir() and not folder(path).is_symlink():
+        ensure_dirs(d,folder(path),False)
         for k,name in docs(d)[1].items():
-            p=folder(path)/name
+            p=existing_page(d,folder(path),folder(path)/name)
             if p.is_file() and not p.is_symlink():
                 notes=unpack_md(p)[1]
                 if notes.strip():data+='\n\n## '+k+' · '+tr('補充說明')+'\n\n'+notes
@@ -211,7 +284,7 @@ def link(d,a,b):
 def drop_node(d,k):
     if k==d.get('start'):return
     del d['entities'][k]
-    for key in ['notes','kinds','file_ids']:d.get(key,{}).pop(k,None)
+    for key in ['notes','kinds','file_ids','node_dirs']:d.get(key,{}).pop(k,None)
     d['relations']=[e for e in d['relations'] if k not in (e[0],e[2])]
 
 QUOTES_URL='https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'
@@ -292,13 +365,14 @@ class Studio:
         label(head,'◈  AIL Studio',19,TEAL,True,side='left',padx=18,pady=14)
         button(head,tr('＋ 新增專案'),lambda:self.open(True))
         button(head,tr('開啟'),self.open)
+        self.directory_button=button(head,tr('匯入目錄 ▾'),self.directory_menu)
         button(head,tr('儲存'),self.save)
         button(head,tr('另存'),lambda:self.save(True))
         self.export_btn=button(head,tr('匯出 Markdown ▾'),self.export_menu,TEAL,WHITE,side='right',padx=16)
         button(head,'English' if language.active=='zh-TW' else '繁體中文',self.switch_language,BG,TEAL,side='right')
         self.caption=label(head,'',14,MUTED,True,side='right')
         left=row(r,side='left',fill='y',padx=(0,1))
-        left.config(width=180)
+        left.config(width=225)
         left.pack_propagate(False)
         label(left,tr('元件庫'),16,INK,True,anchor='w',padx=16,pady=(18,2))
         label(left,tr('點擊新增或拖入畫布'),12,MUTED,anchor='w',padx=16,pady=(0,12))
@@ -315,12 +389,20 @@ class Studio:
         button(left,tr('▶  平行預演'),self.preview,TEAL,WHITE,'top',padx=12,pady=12,fill='x')
         label(left,tr('多條出線同步分支\n多條入線等待全部'),12,MUTED,anchor='w',padx=16).config(justify='left')
         self.count=label(left,'',13,MUTED,True,anchor='w',padx=16,pady=(22,8))
-        self.tree=tk.Listbox(left,bd=0,highlightthickness=0,font=font(14),fg=INK,
-            selectbackground='#d9f3ee',selectforeground=TEAL,activestyle='none',exportselection=False)
-        self.tree.pack(fill='both',expand=True,padx=14)
-        self.tree.bind('<<ListboxSelect>>',self.locate)
+        tools=row(left,fill='x',padx=6)
+        button(tools,tr('＋ 資料夾'),self.add_folder,BG,TEAL)
+        button(tools,tr('移至 ▾'),self.move_menu,BG,TEAL,side='right')
+        style=ttk.Style(r)
+        style.configure('AIL.Treeview',font=font(14),rowheight=26,foreground=INK)
+        self.tree=ttk.Treeview(left,show='tree',selectmode='browse',style='AIL.Treeview')
+        self.tree.tag_configure('folder',foreground=TEAL,font=font(14,True))
+        scroll=ttk.Scrollbar(left,command=self.tree.yview)
+        scroll.pack(side='right',fill='y')
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.pack(fill='both',expand=True,padx=6)
+        self.tree.bind('<<TreeviewSelect>>',self.locate)
         self.side=row(r,side='right',fill='y',padx=(1,0))
-        self.side.config(width=260)
+        self.side.config(width=315)
         self.side.pack_propagate(False)
         mid=row(r,BG,fill='both',expand=True)
         top=row(mid,fill='x',pady=(0,1))
@@ -435,10 +517,7 @@ class Studio:
         self.r.title(name+'   •   AIL Studio')
         self.caption.config(text=name[:10] if self.r.winfo_width()<1100 else name[:20])
         self.count.config(text=tr('節點 ')+str(len(self.d['entities']))+'   /   '+tr('連線 ')+str(len(self.d['relations'])))
-        self.tree.delete(0,'end')
-        for k in self.d['entities']:
-            self.tree.insert('end','  '+k)
-            if self.sel==('node',k):self.tree.selection_set('end')
+        self.render_tree()
         self.tip.config(text=tr('拖曳空白處平移   ·   滾輪縮放   ·   從右側圓點拖到目標建立連線'))
         label(p,tr('屬性'),16,INK,True,anchor='w',padx=16,pady=16)
         if self.sel:
@@ -447,16 +526,26 @@ class Studio:
                 label(p,k[:24],16,TEAL,True,anchor='w',padx=16)
                 button(p,tr('節點文件'),lambda:self.split(True),BG,TEAL,'top',fill='x',padx=16,pady=4)
                 if k!=self.d.get('start'):
-                    n=self.d['entities'][k]
                     self.field('title',tr('標題'),k,1)
-                    self.field('description',tr('敘述'),description(self.d,k),9)
+                    self.blocks=BlockEditor(p,description(self.d,k),compact=True)
+                    self.inputs['description']=self.blocks.text
             else:
                 a,r,b=self.d['relations'][k]
                 label(p,a[:10]+'  →  '+b[:10],14,TEAL,True,anchor='w',padx=16)
                 self.field('name',tr('關係名稱   Relation'),r,2)
         if self.inputs:
-            button(p,tr('套用變更'),self.apply,TEAL,WHITE,'top',fill='x',padx=16,pady=12)
-            button(p,tr('刪除連線') if self.sel[0]=='edge' else tr('刪除節點'),self.remove,WHITE,'#b74147','top',fill='x',padx=16)
+            if 'description' in self.inputs:
+                actions=row(p,side='bottom',fill='x',padx=12,pady=10)
+                button(actions,tr('套用變更'),self.apply,TEAL,WHITE)
+                button(actions,tr('刪除節點'),self.remove,WHITE,'#b74147','right')
+                bar=row(p,fill='x',padx=12,pady=(12,4))
+                button(bar,tr('＋ 區塊'),self.blocks.menu,BG,TEAL)
+                button(bar,'B',lambda:self.blocks.inline('**'),WHITE,INK)
+                button(bar,tr('展開'),self.read_description,BG,TEAL,'right')
+                self.blocks.pack(fill='both',expand=True,padx=6)
+            else:
+                button(p,tr('套用變更'),self.apply,TEAL,WHITE,'top',fill='x',padx=16,pady=12)
+                button(p,tr('刪除連線'),self.remove,WHITE,'#b74147','top',fill='x',padx=16)
         else:
             if self.d.get('summary'):
                 label(p,self.d['project'],15,TEAL,True,anchor='w',padx=16,pady=6)
@@ -525,7 +614,8 @@ class Studio:
             txt(16,21,'  /  '.join(badges) or 'ENTITY',color,12,True)
             txt(16,49,k[:15],WHITE if start else INK,17,True)
             desc=self.d['project'] if start else description(self.d,k).strip() or tr('點選編輯敘述')
-            txt(16,80,desc.splitlines()[0][:12],color if start else MUTED,13)
+            snippet=re.sub(r'^#{1,6}\s+','',desc.splitlines()[0])
+            txt(16,80,snippet[:12],color if start else MUTED,13)
             cy=y+h/2
             if not start:c.create_oval(x-5,cy-5,x+5,cy+5,fill=WHITE,outline='#8397ad',width=2)
             c.create_oval(x+w-7,cy-7,x+w+7,cy+7,fill=TEAL,outline=WHITE,width=2)
@@ -598,6 +688,7 @@ class Studio:
         return [min(5000,max(0,round(v/self.z))) for v in (x-self.ox,y-self.oy)]
 
     def create(self,kind,e):
+        dest=self.current_folder()
         self.sync()
         x=e.x_root-self.c.winfo_rootx();y=e.y_root-self.c.winfo_rooty()
         if 0<=x<self.c.winfo_width() and 0<=y<self.c.winfo_height():
@@ -612,6 +703,7 @@ class Studio:
         k=next_title(self.d)
         self.mark()
         self.d['entities'][k]=xy+['','']
+        if dest:self.d.setdefault('node_dirs',{})[k]=dest
         md_ids(self.d)
         self.d.setdefault('kinds',{})[k]=kind
         self.sel=('node',k)
@@ -632,11 +724,78 @@ class Studio:
         self.sel=None
         self.refresh()
 
+    def render_tree(self):
+        t=self.tree
+        folders=['',*sorted(self.d.get('folders',[]))]
+        closed={f for f in folders if t.exists('f'+f) and not t.item('f'+f,'open')}
+        t.delete(*t.get_children())
+        for f in folders:
+            parent,_,name=f.rpartition('/')
+            t.insert('f'+parent if f else '','end',iid='f'+f,text=name or tr('根目錄'),open=f not in closed,tags=('folder',))
+        self.node_keys={}
+        for k,ident in md_ids(self.d).items():
+            self.node_keys[ident]=k
+            t.insert('f'+self.d.get('node_dirs',{}).get(k,''),0 if k==self.d.get('start') else 'end',iid=ident,text=k)
+            if self.sel==('node',k):
+                t.selection_set(ident)
+                t.focus(ident)
+                t.see(ident)
+
+    def current_folder(self):
+        selection=self.tree.selection()
+        if not selection:return ''
+        item=selection[0]
+        return (item if item.startswith('f') else self.tree.parent(item))[1:]
+
+    def add_folder(self):
+        parent=self.current_folder()
+        name=sd.askstring(tr('＋ 資料夾'),(parent or tr('根目錄'))+' /',parent=self.r)
+        if name is None:return
+        dest=posixpath.join(parent,name)
+        try:
+            if '/' in name:raise ValueError(tr('資料夾名稱無效或重複'))
+            candidate=dict(self.d,folders=[*self.d.get('folders',[]),dest])
+            check_folders(candidate)
+            if not self.path and not self.save():return
+            ensure_dirs(candidate,folder(self.path))
+            self.sync()
+            self.mark()
+            self.d['folders']=candidate['folders']
+            self.sel=None
+            self.refresh()
+            self.tree.selection_set('f'+dest)
+            self.tree.see('f'+dest)
+            self.tip.config(text=str(folder(self.path)/dest))
+        except (ValueError,OSError) as ex:msg.showerror('AIL Studio',str(ex))
+
+    def move_menu(self):
+        item=self.tree.selection()
+        if not item or item[0] not in self.node_keys or self.node_keys[item[0]]==self.d.get('start'):
+            msg.showinfo('AIL Studio',tr('請先選取 START 以外的節點'))
+            return
+        def move(dest):
+            self.sync()
+            key=next(name for name,ident in self.d['file_ids'].items() if ident==item[0])
+            self.mark()
+            mapping=self.d.setdefault('node_dirs',{})
+            if dest:mapping[key]=dest
+            else:mapping.pop(key,None)
+            self.sel=('node',key)
+            self.refresh()
+        if hasattr(self.tree,'popup'):self.tree.popup.destroy()
+        menu=self.tree.popup=tk.Menu(self.tree,tearoff=False)
+        for f in ['',*sorted(self.d.get('folders',[]))]:
+            menu.add_command(label=f or tr('根目錄'),command=lambda dest=f:move(dest))
+        menu.tk_popup(*self.r.winfo_pointerxy())
+
     def locate(self,e):
-        idx=self.tree.curselection()
-        if not idx:return
+        selection=self.tree.selection()
+        if not selection:return
+        ident=selection[0]
+        if ident not in self.node_keys:return
+        k=self.node_keys[ident]
+        if self.sel==('node',k):return
         self.sync()
-        k=list(self.d['entities'])[idx[0]]
         self.sel=('node',k)
         x,y=self.pos(k)
         self.ox+=self.c.winfo_width()/2-x-W*self.z/2
@@ -679,6 +838,19 @@ class Studio:
         self.refresh()
         self.fit()
 
+    def directory_menu(self):
+        def choose(mode):
+            root=fd.askdirectory(mustexist=True)
+            if not root:return
+            try:self.change(directory_project(root,mode))
+            except Exception as ex:msg.showerror(tr('無法開啟'),str(ex))
+        btn=self.directory_button
+        if hasattr(btn,'popup'):btn.popup.destroy()
+        menu=btn.popup=tk.Menu(btn,tearoff=False)
+        menu.add_command(label=tr('依目錄分類'),command=lambda:choose(False))
+        menu.add_command(label=tr('依副檔名分類'),command=lambda:choose(True))
+        menu.tk_popup(btn.winfo_rootx(),btn.winfo_rooty()+btn.winfo_height())
+
     def open(self,new=False):
         try:
             if new:
@@ -712,43 +884,87 @@ class Studio:
                 msg.showinfo('Markdown',tr('已更新文件數：')+str(count)+'\n'+str(base/'INDEX.md')+'\n\n'+tr('選取節點後，按「節點文件」補充說明。'))
         except Exception as ex:msg.showerror(tr('無法儲存'),str(ex))
 
+    def read_description(self):
+        source=self.inputs['description']
+        def update(value):
+            source.delete('1.0','end')
+            source.insert('1.0',value)
+            self.apply()
+        title=self.inputs['title'].get('1.0','end-1c')
+        self.document(title,'# '+title,source.get('1.0','end-1c'),update)
+
     def note_editor(self,path):
         raw,note=unpack_md(path)
-        win=tk.Toplevel(self.r)
-        win.title(str(path))
-        win.geometry('700x610')
-        win.config(bg=WHITE)
+        body=raw.split('\n',1)[1].partition(NOTES+'\n')[0].rstrip().rsplit('\n## ',1)[0]
+        def update(value):
+            content=raw.partition(NOTES+'\n')[0]+NOTES+'\n'+value
+            if raw!=content:write_md(path,content,raw)
+        self.document(str(path),body,note,update,path)
+
+    def document(self,title,body,initial,update,path=None):
+        win=tk.Toplevel(self.r,bg=BG)
+        win.title(title)
+        win.geometry(f'{min(900,win.winfo_screenwidth()-60)}x{min(780,win.winfo_screenheight()-100)}')
+        win.minsize(620,450)
         win.transient(self.r)
         win.grab_set()
-        line=row(win,fill='x',padx=14,pady=12)
-        label(line,path.name,15,TEAL,True,side='left')
-        def copy_path():
-            win.clipboard_clear()
-            win.clipboard_append(str(path.absolute()))
-            cp.config(text=tr('已複製'))
-        cp=button(line,tr('複製路徑'),copy_path,BG,TEAL,'right')
-        view=tk.Text(win,font=font(14),bg=BG,fg=INK,wrap='word',height=12,relief='flat',padx=10,pady=8)
-        view.pack(fill='both',expand=True,padx=16)
-        view.insert('1.0',raw.split('\n',1)[1].partition(NOTES+'\n')[0].rstrip().rsplit('\n## ',1)[0])
-        view.config(state='disabled')
-        label(win,tr('補充說明'),15,INK,True,anchor='w',padx=16,pady=8)
-        editor=tk.Text(win,font=font(15),wrap='word',height=8,undo=True,padx=10,pady=8)
-        editor.pack(fill='both',expand=True,padx=16)
-        editor.insert('1.0',note)
-        editor.focus_set()
+        top=row(win,fill='x',pady=(0,1))
+        foot=row(win,side='bottom',fill='x')
+        page=row(win,fill='both',expand=True,padx=22,pady=14)
+        header=row(page,fill='x',padx=18,pady=(12,4))
+        status=label(foot,'',13,MUTED,side='left',padx=18)
+        def count(value):
+            status.config(text=('●  ' if value!=initial else '')+str(len(value))+' '+tr('字元')+'    ·    '+tr('行首輸入 / 插入區塊'))
+        if path:
+            generated=Reader(page,compact=True)
+            generated.pack(fill='x',padx=12)
+            generated.text.configure(height=7)
+            generated.render(body)
+            label(page,tr('補充說明'),15,TEAL,True,padx=26,pady=4,anchor='w')
+            label(header,tr('自動產生區唯讀'),13,MUTED,side='left')
+        else:
+            label(header,title,22,INK,True,side='left').config(wraplength=520)
+            key=self.sel[1]
+            incoming=[a for a,_,b in self.d['relations'] if b==key]
+            outgoing=[b for a,_,b in self.d['relations'] if a==key]
+            context=tr('上游')+'  '+('、'.join(incoming) or '—')+'     →     '+tr('下游')+'  '+('、'.join(outgoing) or '—')
+            label(page,context,13,TEAL,anchor='w',padx=20,pady=5).config(wraplength=530,justify='left')
+        editor=BlockEditor(page,initial,changed=count)
+        editor.pack(fill='both',expand=True,padx=10,pady=(4,12))
+        value=editor.value
+        button(top,tr('＋ 區塊'),editor.menu,BG,TEAL,padx=10,pady=8)
+        for text,cmd in [('H1',lambda:editor.set_type('# ')),('H2',lambda:editor.set_type('## ')),
+                         ('B',lambda:editor.inline('**')),('☐',lambda:editor.set_type('- [ ] ')),
+                         ('</>',lambda:editor.inline(chr(96))),('↑',lambda:editor.move(-1)),
+                         ('↓',lambda:editor.move(1))]:
+            button(top,text,cmd)
+        def zoom(n):
+            editor.zoom(n)
+            if path:generated.zoom(n)
+        for text,n in [('A＋',2),('A－',-2)]:
+            button(top,text,lambda n=n:zoom(n),WHITE,TEAL,'right')
+        if path:
+            def copy_path():
+                win.clipboard_clear()
+                win.clipboard_append(str(path.absolute()))
+                cp.config(text=tr('已複製'))
+            cp=button(header,tr('複製路徑'),copy_path,BG,TEAL,'right',padx=12)
         def commit():
             try:
-                content=raw.partition(NOTES+'\n')[0]+NOTES+'\n'+editor.get('1.0','end-1c')
-                if raw!=content:write_md(path,content,raw)
+                if value()!=initial:update(value())
                 win.destroy()
             except Exception as ex:msg.showerror('Markdown',str(ex),parent=win)
         def close():
-            if note==editor.get('1.0','end-1c'):return win.destroy()
-            save=msg.askyesnocancel('Markdown',tr('要儲存補充說明嗎？'),parent=win)
+            if value()==initial:return win.destroy()
+            save=msg.askyesnocancel('Markdown',tr('要保留本次修改嗎？'),parent=win)
             if save:commit()
             elif save is False:win.destroy()
         win.protocol('WM_DELETE_WINDOW',close)
-        button(win,tr('儲存'),commit,TEAL,WHITE,'bottom',fill='x',padx=16,pady=12)
+        win.bind('<Control-s>',lambda e:commit())
+        win.bind('<Escape>',lambda e:close())
+        button(foot,tr('儲存') if path else tr('套用變更'),commit,TEAL,WHITE,'right',padx=16,pady=10)
+        button(foot,tr('關閉'),close,WHITE,MUTED,'right')
+        editor.text.focus_set()
 
     def save(self,other=False,agent=False):
         self.apply()
@@ -762,6 +978,7 @@ class Studio:
             if agent and Path(p).exists() and Path(p).read_bytes()[:32].lstrip(b'\xef\xbb\xbf').startswith(b'<!-- AIL:generated'):
                 raise ValueError(tr('請另選單檔輸出位置'))
             data=full_md(self.d,self.path) if agent else json.dumps(validate(self.d),ensure_ascii=False,indent=2)
+            if not agent and self.d.get('folders'):ensure_dirs(self.d,folder(p))
             Path(p).write_text(data,encoding='utf8')
             if not agent:
                 self.saved=deepcopy(self.d)

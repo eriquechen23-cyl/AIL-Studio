@@ -1,10 +1,77 @@
 # AIL Studio
 
-**畫出流程，讓 AI 知道哪些步驟可以同時做，哪些必須等。**
+**用流程圖描述系統相依關係，直接在節點撰寫架構規格。** 匯出 Markdown，讓 Codex、Claude 或 Gemini 依照前置條件實作。
 
-Draw a workflow. Export a Markdown spec that tells your coding agent what can run in parallel and what has to wait.
+[下載 main 原始碼](https://github.com/eriquechen23-cyl/AIL-Studio/archive/refs/heads/main.zip) · [專案導覽](AIL-Studio.ail) · [分檔文件](AIL-Studio.spec/INDEX.md) · [English](#english) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
 
-[下載 Windows x64 預覽版](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe) · [English](#english) · [看範例規格](examples/industry.md) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
+![在訂單平台選取保留庫存節點，直接編寫介面契約、調整驗收項目順序並勾選完成](docs/blocks.gif)
+
+這段 GIF 錄自 Windows 版 Studio。範例中的「保留庫存」和「計算運費」可以同時開始，「建立訂單」會等兩者完成。勾選項目用於記錄審查進度，不會執行測試。
+
+## 快速開始
+
+1. 安裝含 Tk 的 Python 3.10 以上版本。下載並解壓縮 main 原始碼，Windows 雙擊 **Start.bat**，其他平台執行 <code>python3 studio.py</code>。
+2. 開啟 **AIL-Studio.ail**，從「編輯器」資料夾選取「畫布編輯器」，在右側直接修改敘述。
+3. 按「展開」查看上下游。在行首輸入 **/**，插入「元件規格」、「介面契約」、「架構決策 ADR」或「驗收條件」。
+4. 套用變更並儲存畫布。按「平行預演」檢查相依順序，再從「匯出 Markdown」選擇單檔或分檔。
+
+[舊版 Windows 預覽程式 v0.8.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe) 早於區塊編輯器、目錄與 MCP 功能。使用新版請從上方 main 原始碼啟動。
+
+## 閱讀與編輯
+
+選取一般節點，直接在右側排版好的敘述輸入。「展開」可查看上下游、調整字級，並繼續編輯。
+
+- 在行首輸入 `/` 或按「＋ 區塊」，可選標題、清單、待辦、引用、程式碼或插入架構範本。需要保留行首斜線時可直接貼上路徑。
+- 選取文字按 Ctrl+B 套用粗體。點方框切換完成狀態。清單按 Enter 延續，空項再按 Enter 結束。
+- 拖曳左側點狀把手或按 Alt+↑、Alt+↓ 移動區塊。點把手開啟選單，Ctrl+D 複製區塊。
+- 展開視窗內 Ctrl+S 套用敘述，回到畫布再按 Ctrl+S 儲存 .ail。「節點文件」的自動產生區唯讀，下方可直接編輯補充並儲存至 .spec。
+
+## 用 AI 建立新專案
+
+在此工作區對 Codex 說「用 AIL 建立一個訂單管理專案，分成規格、前端、後端與驗收。前後端共用 API 契約，完成後再整合。」工作區的 AGENTS.md 會引導支援該檔案的助手使用產生器。
+
+CLI 只需 Python 3.10 以上與 Tkinter。參考 [JSON 範例](examples/agent-plan.json)，先預覽，再建立。
+
+```powershell
+python ail_agent.py examples/agent-plan.json
+python ail_agent.py examples/agent-plan.json --create
+```
+
+輸出位置為 `projects/<專案名>/`，含 .ail 和同名 .spec 目錄。已有同名目錄會停止。每個節點的 folder 用 / 分層，after 列出直接前置節點名稱，空陣列表示從 START 開始。上限 120 個工作節點，含 START 最多 16 欄，每欄 31 列。
+
+### 選用 MCP
+
+在新電腦上於專案根目錄執行以下命令。本機已安裝時可略過。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install mcp==1.30.0
+```
+
+在支援 stdio 的 MCP 用戶端新增 AIL Studio。將下方兩處 C:/path/to/AIL-Studio 換成專案的絕對路徑。
+
+```json
+{
+  "mcpServers": {
+    "ail-studio": {
+      "command": "C:/path/to/AIL-Studio/.venv/Scripts/python.exe",
+      "args": ["C:/path/to/AIL-Studio/ail_mcp.py"]
+    }
+  }
+}
+```
+
+工具 `plan_ail` 接受 project、summary、nodes 與 create。預設只預覽，create 為 true 才寫入。工具負責新建規格及畫布，後續程式實作與測試由有工作區權限的 AI 執行。若已建立範例，請改用另一個名稱。
+
+## 左側節點目錄
+
+用 `Start.bat` 啟動本機版本，開啟 `AIL-Studio.ail`。點左側箭頭展開或收合資料夾。
+
+1. 選取「根目錄」或父資料夾，按「＋ 資料夾」。尚未儲存時先選擇畫布位置。Windows 會在同名的 `.spec` 目錄下立即建立資料夾。
+2. 選取節點，按「移至 ▾」選擇目的地。START 固定在根目錄。按 Ctrl+S 儲存階層。
+3. 用「匯出 Markdown ▾ → 分檔」同步節點文件和相對連結。舊位置的節點補充會一起搬移。復原畫布操作不會刪除實體目錄。備份時請一併複製 `.ail` 和 `.spec`。
+
+## 範例：平行取得行情與產業
 
 你請 AI「抓取台股行情和產業分類，合併成一份報表」。這句話說明了要做什麼，但 AI 還得決定，抓行情時要不要等產業資料先回來。
 
@@ -58,9 +125,9 @@ Draw a workflow. Export a Markdown spec that tells your coding agent what can ru
 
 補充存放在節點 Markdown 中。搬移、備份或另存專案時，請一併複製同名 `.spec` 資料夾。刪除節點後舊文件會保留供取回筆記，請以最新 INDEX.md 的清單為準。切換匯出語言不會翻譯手寫內容。
 
-## 第一次使用
+## 將規格交給 AI
 
-1. [下載 AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe)，直接執行。這是未簽章的 Windows x64 預覽版，免安裝 Python。右上角可切換繁體中文與英文。
+1. 從 main 原始碼啟動 Studio。右上角可切換繁體中文與英文。
 2. 從左下角打開「範例二｜產業報表」，按「平行預演」。試著觀察「合併報表」在哪個時間點開始。
 3. 點「匯出 Markdown ▾ → 單檔」，另存為 `SPEC.md`，補上交付格式和驗收條件。也可以直接使用下方已補齊的範本。
 4. 將 `SPEC.md` 放進專案資料夾，或附加到支援檔案的對話裡，貼上這段指令。
@@ -94,7 +161,7 @@ Draw a workflow. Export a Markdown spec that tells your coding agent what can ru
 
 Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
 
-1. [Download the unsigned Windows x64 preview](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe) and select **English** in the toolbar. No Python installation is required.
+1. Download the main branch, run **Start.bat** or **python studio.py** with Python 3.10+ and Tk, and select **English**. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
 2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
 3. Choose **Export Markdown → Single file** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
 
@@ -106,7 +173,7 @@ Include runnable code, tests and a README. Report which checks passed, failed or
 
 For focused edits, choose **Linked files**, select a node and open **Node document**. Add notes below the marker, then share the file path with your agent. Keep the sibling .spec folder with your .ail file. [Browse a linked example](examples/industry.spec/INDEX.md).
 
-The GIFs show the editor in action, followed by a simulated Codex handoff and fictional results. The downloadable example briefs are in Traditional Chinese. Opening a built-in example in English gives you an English workflow to export.
+The stock example GIFs show the editor in action, followed by a simulated Codex handoff and fictional results. The downloadable example briefs are in Traditional Chinese. Opening a built-in example in English gives you an English workflow to export.
 
 ## 使用與開發指南
 
@@ -115,9 +182,9 @@ The GIFs show the editor in action, followed by a simulated Codex handoff and fi
 
 ### 從畫布到可執行的專案
 
-兩支 GIF 前段錄製 AIL Studio 操作。後段模擬附加 SPEC.md、請 Codex 製作專案、執行示範與查看輸出。結果使用虛構測試資料，未實際向 Codex 或證交所傳送資料。
+兩支股票範例 GIF 前段錄製 AIL Studio 操作。後段模擬附加 SPEC.md、請 Codex 製作專案、執行示範與查看輸出。結果使用虛構測試資料，未實際向 Codex 或證交所傳送資料。
 
-The GIFs show the editor followed by a simulated Codex handoff and sample outputs. No files are sent to Codex.
+The stock example GIFs show the editor followed by a simulated Codex handoff and sample outputs. No files are sent to Codex.
 
 1. 打開左下角的範例，點 START 閱讀情境。逐一點選 Entity，確認標題和敘述。
 2. 按「平行預演」檢查順序和匯合條件。按「儲存」保留可編輯的 `.ail`。
@@ -215,6 +282,8 @@ Use **English** or **繁體中文** in the top toolbar. The app remembers your s
 <summary>從原始碼啟動、測試與 Windows 打包</summary>
 
 從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
+
+在 Windows 錄製首頁 GIF 時，先安裝 Pillow 11.2 以上版本，再執行 <code>python record_blocks.py</code>。只擷取 Studio 的示範視窗。
 
 ## Windows 發布
 

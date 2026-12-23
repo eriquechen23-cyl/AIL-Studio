@@ -1,5 +1,55 @@
 import json, unittest
 from studio import validate,brief
+class DirectoryTests(unittest.TestCase):
+    def test_folder_move(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from studio import demo, export_pages, edit, drop_node, unpack_md, full_md, folder
+        with TemporaryDirectory() as tmp:
+            project_path=Path(tmp)/'move.ail'
+            base=folder(project_path)
+            d=demo()
+            k=list(d['entities'])[1]
+            old=base/export_pages(d,base)[0][k]
+            with old.open('a',encoding='utf8') as f:f.write('手寫補充')
+            d.update(folders=['A','A/B'],node_dirs={k:'A/B'})
+            edit(d,k,'renamed','new')
+            self.assertIn('手寫補充',full_md(d,project_path))
+            new=base/export_pages(d,base)[0]['renamed']
+            self.assertFalse(old.exists())
+            self.assertEqual(new.parent,base/'A/B')
+            raw,notes=unpack_md(new)
+            self.assertIn('../../INDEX.md',raw)
+            self.assertEqual(notes,'手寫補充')
+            self.assertEqual(export_pages(d,base)[1],0)
+            drop_node(d,'renamed')
+            self.assertEqual(validate(d)['node_dirs'],{})
+
+    def test_bad_directories(self):
+        from studio import project
+        for folders in [['../x'],['..'],['C:'],['NUL.txt'],['a','A'],['/a'],['a/b'],['a.']]:
+            with self.assertRaises(ValueError):validate(dict(project('test'),folders=folders))
+
+    def test_directory(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from studio import directory_project, dependencies
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with self.assertRaises(ValueError):directory_project(root)
+            for name in ['a/x.py','b/x.py','a/y.PY','README','.git/config']:
+                p=root/name
+                p.parent.mkdir(exist_ok=True)
+                p.touch()
+            for mode,count in [(False,3),(True,2)]:
+                d=directory_project(root,mode)
+                self.assertEqual(len(dependencies(d)),count+1)
+                for name in ['a/x.py','b/x.py','a/y.PY','README']:
+                    self.assertIn(name,brief(d))
+                self.assertNotIn('.git/config',brief(d))
+            for i in range(65):(root/f'x.{i}').touch()
+            self.assertIn('x.64',brief(directory_project(root,True)))
+
 class Tests(unittest.TestCase):
     def setUp(self):
         self.doc=dict(version=1,entities={'A':[0,0,'x: Int','x > 0'],'B':[300,0,'','']},relations=[['A','包含','B']])

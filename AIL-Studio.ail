@@ -1,0 +1,141 @@
+{
+  "version": 2,
+  "project": "AIL Studio｜專案導覽",
+  "start": "START",
+  "entities": {
+    "START": [
+      65,
+      290,
+      "",
+      ""
+    ],
+    "啟動與使用": [
+      330,
+      290,
+      "README.md — 操作與交付說明\nStart.bat — 啟動 Python 編輯器\n.gitignore — 排除建置產物與快取",
+      ""
+    ],
+    "畫布編輯器": [
+      640,
+      50,
+      "## 直接編輯\n在右側點選文字即可修改。按 **展開** 查看上下游。行首輸入 / 選擇區塊或架構範本。\n\n## 架構審查\n- [ ] 確認服務職責與邊界\n- [ ] 補齊介面契約與錯誤處理\n- [ ] 記錄架構決策與驗收條件\n\n> 拖曳左側把手調整順序。套用後回到畫布按 Ctrl+S 儲存。\n\n## 實作檔案\n- studio.py — 畫布、相依驗證與文件編輯\n- reader.py — 區塊排版與編輯\n- language.py — 中英文介面\n- test_blocks.py — 編輯與儲存測試",
+      ""
+    ],
+    "目錄與檔案分類": [
+      960,
+      50,
+      "## 整理節點\n- 選取父目錄，按 **＋ 資料夾** 同步建立 Windows 目錄。\n- 選取節點，按 **移至** 選擇目的地。\n- 儲存後匯出分檔 Markdown，同步節點文件。\n\n## 讓 AI 建立架構\n使用 plan_ail 或 ail_agent.py，提供節點名稱、敘述、資料夾及前置步驟。先預覽，再建立。\n\n## 驗收\n- [ ] 資料夾與畫布階層一致\n- [ ] 平行分支能正確匯合\n- [ ] 重新開啟後補充說明仍在",
+      ""
+    ],
+    "範例專案": [
+      640,
+      290,
+      "開啟產業報表畫布，對照四份單檔規格。\nexamples/industry.ail\nexamples/industry.md\nexamples/picnic.md\nexamples/quotes.md\nexamples/reading.md",
+      ""
+    ],
+    "分檔規格": [
+      960,
+      290,
+      "先讀 INDEX，再沿 START 追蹤兩條平行分支與合併步驟。\nexamples/industry.spec/INDEX.md\nexamples/industry.spec/START.md\nexamples/industry.spec/node-000000000001.md\nexamples/industry.spec/node-000000000002.md\nexamples/industry.spec/node-000000000003.md",
+      ""
+    ],
+    "操作示範": [
+      640,
+      530,
+      "record_demo.py — 錄製示範動畫\ndocs/industry.gif\ndocs/picnic.gif\ndocs/quotes.gif\ndocs/reading.gif\n- record_blocks.py — 錄製架構規格編輯流程\n- docs/blocks.gif — 首頁操作示範",
+      ""
+    ],
+    "自動化流程": [
+      960,
+      530,
+      ".github/workflows/walkthrough.yml — 製作操作示範\n.github/workflows/windows.yml — 測試與 Windows 打包",
+      ""
+    ],
+    "測試與驗收": [
+      1627,
+      319,
+      "test_studio.py — 執行 python -m unittest。再開啟範例及分類畫布，確認預演成功、重新儲存後相對路徑完整，且可匯出 Markdown。\n\n## AI 產生器\n- test_agent.py — 檢查產生與防止覆寫\n- examples/check_mcp.py — 測試 ail_mcp.py 的預覽和建立功能",
+      ""
+    ]
+  },
+  "relations": [
+    [
+      "START",
+      "查閱",
+      "啟動與使用"
+    ],
+    [
+      "啟動與使用",
+      "查閱",
+      "畫布編輯器"
+    ],
+    [
+      "畫布編輯器",
+      "查閱",
+      "目錄與檔案分類"
+    ],
+    [
+      "啟動與使用",
+      "查閱",
+      "範例專案"
+    ],
+    [
+      "範例專案",
+      "查閱",
+      "分檔規格"
+    ],
+    [
+      "啟動與使用",
+      "查閱",
+      "操作示範"
+    ],
+    [
+      "操作示範",
+      "查閱",
+      "自動化流程"
+    ],
+    [
+      "目錄與檔案分類",
+      "查閱",
+      "測試與驗收"
+    ],
+    [
+      "分檔規格",
+      "查閱",
+      "測試與驗收"
+    ],
+    [
+      "自動化流程",
+      "查閱",
+      "測試與驗收"
+    ]
+  ],
+  "summary": "依功能導覽 Studio。選取節點直接撰寫規格，按「展開」查看上下游。",
+  "file_ids": {
+    "START": "node-10c8c65f1662",
+    "啟動與使用": "node-c9038d55db4e",
+    "畫布編輯器": "node-a8ef188108f7",
+    "目錄與檔案分類": "node-2dfe86d0690f",
+    "範例專案": "node-672cf159ce38",
+    "分檔規格": "node-370638da26d6",
+    "操作示範": "node-93d5c3ba2b8f",
+    "自動化流程": "node-4584545d134c",
+    "測試與驗收": "node-99a059150554"
+  },
+  "folders": [
+    "使用指南",
+    "編輯器",
+    "範例與規格",
+    "測試與發行"
+  ],
+  "node_dirs": {
+    "啟動與使用": "使用指南",
+    "操作示範": "使用指南",
+    "畫布編輯器": "編輯器",
+    "目錄與檔案分類": "編輯器",
+    "範例專案": "範例與規格",
+    "分檔規格": "範例與規格",
+    "自動化流程": "測試與發行",
+    "測試與驗收": "測試與發行"
+  }
+}
