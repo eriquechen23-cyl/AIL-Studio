@@ -47,7 +47,7 @@ def edit(d,k,title,desc):
     if not title or '\n' in title or (k!=title and (title in d['entities'] or title.upper()=='START')):
         raise ValueError(tr('標題須為唯一的單行文字，START 為保留字'))
     if k!=title:
-        for key in ('entities','notes','kinds'):
+        for key in ('entities','notes','kinds','file_ids'):
             if key in d:d[key]={title if name==k else name:v for name,v in d[key].items()}
         for edge in d['relations']:
             for i in (0,2):
@@ -87,6 +87,101 @@ def brief(d):
            '',tr('## 執行計畫'),'```json',json.dumps([dict(title=k,description=description(d,k),wait_for_all=v) for k,v in deps.items()],ensure_ascii=False,indent=2)]
     return '\n'.join(lines+['```','',tr('## 關係')]+[f'- {a} → {r} → {b}' for a,r,b in d['relations']])
 
+import hashlib
+import os
+import re
+import uuid
+from tempfile import NamedTemporaryFile
+
+NOTES='<!-- AIL:notes -->'
+def md_ids(d):
+    ids=d.setdefault('file_ids',{})
+    if not isinstance(ids,dict) or any(k not in d['entities'] or not isinstance(v,str) or
+        not re.fullmatch(r'node-[0-9a-f]{12}',v) for k,v in ids.items()) or len(set(ids.values()))!=len(ids):
+        raise ValueError(tr('節點文件識別碼無效'))
+    for k in d['entities']:
+        if k not in ids:ids[k]='node-'+uuid.uuid4().hex[:12]
+    return ids
+
+def folder(path):
+    path=Path(path)
+    return path.parent/(path.stem+'.spec')
+
+def docs(d):
+    deps=dependencies(d)
+    ids=md_ids(d)
+    names={k:('START' if k==d.get('start') else ids[k])+'.md' for k in deps}
+    def ref(k):
+        title=re.sub(r'([\\[\]`*_])',r'\\\1',k.replace('\n',' '))
+        return f'[{title}]({names[k]})'
+    pages={}
+    title=d.get('project','AIL')
+    listing=['# '+title,d.get('summary',''),tr('從目標節點開始，必要時再沿連結讀取上下游。以本索引為準。'),
+             tr('各節點僅執行一次，前置步驟全部成功後才可開始。獨立分支可平行處理。')]
+    listing.append('\n'.join('- '+ref(k) for k in deps))
+    pages['INDEX.md']='\n\n'.join(listing)
+    ins={k:[] for k in deps}
+    outs={k:[] for k in deps}
+    for a,r,b in d['relations']:
+        ins[b].append('- '+ref(a)+' · '+r)
+        outs[a].append('- '+ref(b)+' · '+r)
+    for k in deps:
+        data=['# '+k,'['+tr('專案索引')+'](INDEX.md) · '+title,
+              description(d,k) or (d.get('summary','') if k==d.get('start') else ''),
+              '## '+tr('前置步驟（全部成功後開始）'),'\n'.join(ins[k]) or tr('入口'),
+              '## '+tr('下一步'),'\n'.join(outs[k]) or tr('流程終點')]
+        if len({b for a,r,b in d['relations'] if a==k})>1:
+            data.append(tr('下游各自檢查前置條件，已就緒的分支可以平行執行。'))
+        data.append('## '+tr('補充說明（請寫在下方標記之後）'))
+        pages[names[k]]='\n\n'.join(data)
+    return pages,names
+
+def pack_md(body,notes=''):
+    prefix=body+'\n\n'
+    digest=hashlib.sha256(prefix.encode()).hexdigest()
+    return f'<!-- AIL:generated {digest} -->\n'+prefix+NOTES+'\n'+notes
+
+def unpack_md(path):
+    raw=path.read_text(encoding='utf-8-sig')
+    head,_,tail=raw.partition('\n')
+    body,sep,notes=tail.partition(NOTES+'\n')
+    if not sep or head!='<!-- AIL:generated '+hashlib.sha256(body.encode()).hexdigest()+' -->':
+        raise ValueError(tr('自動區已修改或檔名衝突，已停止寫入：')+str(path))
+    return raw,notes
+
+def write_md(p,data,expected):
+    if p.is_symlink() or (p.read_text(encoding='utf-8-sig') if p.exists() else None)!=expected:
+        raise ValueError(tr('檔案已變動，請重新開啟：')+str(p))
+    with NamedTemporaryFile(dir=p.parent,mode='w',encoding='utf8',delete=False) as f:
+        f.write(data)
+    try:os.replace(f.name,p)
+    finally:Path(f.name).unlink(missing_ok=True)
+
+def export_pages(d,base):
+    pages,names=docs(d)
+    if base.is_symlink():raise ValueError(str(base))
+    base.mkdir(exist_ok=True)
+    changes=[]
+    for filename,body in pages.items():
+        p=base/filename
+        if p.is_symlink():raise ValueError(str(p))
+        raw,note=unpack_md(p) if p.exists() else (None,'')
+        data=pack_md(body,note)
+        if data!=raw:changes.append((p,data,raw))
+    for args in reversed(changes):write_md(*args)
+    return names,len(changes)
+
+def full_md(d,path):
+    data=brief(d)
+    if path and folder(path).is_dir() and not folder(path).is_symlink():
+        for k,name in docs(d)[1].items():
+            p=folder(path)/name
+            if p.is_file() and not p.is_symlink():
+                notes=unpack_md(p)[1]
+                if notes.strip():data+='\n\n## '+k+' · '+tr('補充說明')+'\n\n'+notes
+    return data
+
+
 import sys
 from copy import deepcopy
 from types import SimpleNamespace
@@ -116,7 +211,7 @@ def link(d,a,b):
 def drop_node(d,k):
     if k==d.get('start'):return
     del d['entities'][k]
-    for key in ['notes','kinds']:d.get(key,{}).pop(k,None)
+    for key in ['notes','kinds','file_ids']:d.get(key,{}).pop(k,None)
     d['relations']=[e for e in d['relations'] if k not in (e[0],e[2])]
 
 QUOTES_URL='https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL'
@@ -169,6 +264,7 @@ class Studio:
         r.minsize(960,660)
         r.configure(bg=LINE)
         self.d=project(tr('未命名專案'))
+        md_ids(self.d)
         self.path=None
         self.saved=deepcopy(self.d)
         self.history=[]
@@ -198,7 +294,7 @@ class Studio:
         button(head,tr('開啟'),self.open)
         button(head,tr('儲存'),self.save)
         button(head,tr('另存'),lambda:self.save(True))
-        button(head,tr('匯出 Agent 文件  ↗'),lambda:self.save(True,True),TEAL,WHITE,side='right',padx=16)
+        self.export_btn=button(head,tr('匯出 Markdown ▾'),self.export_menu,TEAL,WHITE,side='right',padx=16)
         button(head,'English' if language.active=='zh-TW' else '繁體中文',self.switch_language,BG,TEAL,side='right')
         self.caption=label(head,'',14,MUTED,True,side='right')
         left=row(r,side='left',fill='y',padx=(0,1))
@@ -349,10 +445,11 @@ class Studio:
             typ,k=self.sel
             if typ=='node':
                 label(p,k[:24],16,TEAL,True,anchor='w',padx=16)
+                button(p,tr('節點文件'),lambda:self.split(True),BG,TEAL,'top',fill='x',padx=16,pady=4)
                 if k!=self.d.get('start'):
                     n=self.d['entities'][k]
                     self.field('title',tr('標題'),k,1)
-                    self.field('description',tr('敘述'),description(self.d,k),12)
+                    self.field('description',tr('敘述'),description(self.d,k),9)
             else:
                 a,r,b=self.d['relations'][k]
                 label(p,a[:10]+'  →  '+b[:10],14,TEAL,True,anchor='w',padx=16)
@@ -515,6 +612,7 @@ class Studio:
         k=next_title(self.d)
         self.mark()
         self.d['entities'][k]=xy+['','']
+        md_ids(self.d)
         self.d.setdefault('kinds',{})[k]=kind
         self.sel=('node',k)
         self.refresh()
@@ -571,6 +669,7 @@ class Studio:
 
     def change(self,d,path=None):
         if not self.leave():return
+        md_ids(d)
         self.path=path
         self.d=d
         self.saved=deepcopy(d) if path else None
@@ -590,6 +689,67 @@ class Studio:
                 if p:self.change(validate(json.loads(Path(p).read_text(encoding='utf8'))),p)
         except Exception as ex:msg.showerror(tr('無法開啟'),str(ex))
 
+    def export_menu(self):
+        menu=tk.Menu(self.r,tearoff=False)
+        menu.add_command(label=tr('單檔 · 完整規格 Markdown'),command=lambda:self.save(True,True))
+        menu.add_command(label=tr('分檔 · 索引與節點 Markdown'),command=self.split)
+        menu.tk_popup(self.export_btn.winfo_rootx(),self.export_btn.winfo_rooty()+self.export_btn.winfo_height())
+
+    def split(self,focus=False):
+        self.apply()
+        try:
+            dependencies(self.d)
+            md_ids(self.d)
+            if not self.path or self.d!=self.saved:
+                if not msg.askokcancel('AIL Studio',tr('分檔前需儲存專案。文件會放在專案旁的 .spec 資料夾。')):return
+                if not self.save():return
+            base=folder(self.path)
+            names,count=export_pages(self.d,base)
+            self.tip.config(text=tr('已更新文件數：')+str(count)+'   ·   '+str(base))
+            if focus and self.sel and self.sel[0]=='node':
+                self.note_editor(base/names[self.sel[1]])
+            else:
+                msg.showinfo('Markdown',tr('已更新文件數：')+str(count)+'\n'+str(base/'INDEX.md')+'\n\n'+tr('選取節點後，按「節點文件」補充說明。'))
+        except Exception as ex:msg.showerror(tr('無法儲存'),str(ex))
+
+    def note_editor(self,path):
+        raw,note=unpack_md(path)
+        win=tk.Toplevel(self.r)
+        win.title(str(path))
+        win.geometry('700x610')
+        win.config(bg=WHITE)
+        win.transient(self.r)
+        win.grab_set()
+        line=row(win,fill='x',padx=14,pady=12)
+        label(line,path.name,15,TEAL,True,side='left')
+        def copy_path():
+            win.clipboard_clear()
+            win.clipboard_append(str(path.absolute()))
+            cp.config(text=tr('已複製'))
+        cp=button(line,tr('複製路徑'),copy_path,BG,TEAL,'right')
+        view=tk.Text(win,font=font(14),bg=BG,fg=INK,wrap='word',height=12,relief='flat',padx=10,pady=8)
+        view.pack(fill='both',expand=True,padx=16)
+        view.insert('1.0',raw.split('\n',1)[1].partition(NOTES+'\n')[0].rstrip().rsplit('\n## ',1)[0])
+        view.config(state='disabled')
+        label(win,tr('補充說明'),15,INK,True,anchor='w',padx=16,pady=8)
+        editor=tk.Text(win,font=font(15),wrap='word',height=8,undo=True,padx=10,pady=8)
+        editor.pack(fill='both',expand=True,padx=16)
+        editor.insert('1.0',note)
+        editor.focus_set()
+        def commit():
+            try:
+                content=raw.partition(NOTES+'\n')[0]+NOTES+'\n'+editor.get('1.0','end-1c')
+                if raw!=content:write_md(path,content,raw)
+                win.destroy()
+            except Exception as ex:msg.showerror('Markdown',str(ex),parent=win)
+        def close():
+            if note==editor.get('1.0','end-1c'):return win.destroy()
+            save=msg.askyesnocancel('Markdown',tr('要儲存補充說明嗎？'),parent=win)
+            if save:commit()
+            elif save is False:win.destroy()
+        win.protocol('WM_DELETE_WINDOW',close)
+        button(win,tr('儲存'),commit,TEAL,WHITE,'bottom',fill='x',padx=16,pady=12)
+
     def save(self,other=False,agent=False):
         self.apply()
         ext='.md' if agent else '.ail'
@@ -599,7 +759,9 @@ class Studio:
         if not p:return False
         try:
             if agent and (Path(p).suffix.lower()!='.md' or p==self.path):raise ValueError(tr('請選擇 .md 檔案'))
-            data=brief(self.d) if agent else json.dumps(validate(self.d),ensure_ascii=False,indent=2)
+            if agent and Path(p).exists() and Path(p).read_bytes()[:32].lstrip(b'\xef\xbb\xbf').startswith(b'<!-- AIL:generated'):
+                raise ValueError(tr('請另選單檔輸出位置'))
+            data=full_md(self.d,self.path) if agent else json.dumps(validate(self.d),ensure_ascii=False,indent=2)
             Path(p).write_text(data,encoding='utf8')
             if not agent:
                 self.saved=deepcopy(self.d)
@@ -652,6 +814,15 @@ if __name__=='__main__':
         app.apply()
         assert 'test note' in brief(validate(json.loads(json.dumps(app.d))))
         assert app.d['relations'][-1]==[tr('取得行情'),'direct',tr('合併報表')]
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            app.path=str(Path(temp)/'sample.ail')
+            assert app.save()
+            app.split(True)
+            root.update()
+            win=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel))
+            assert win.title().endswith('.md')
+            win.destroy()
         app.preview()
         root.after(2300,root.quit)
         root.mainloop()
