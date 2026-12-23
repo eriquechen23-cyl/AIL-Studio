@@ -1,0 +1,25 @@
+name: Record desktop walkthrough
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['record_demo.py', '.github/workflows/walkthrough.yml']
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth imagemagick python3-tk fonts-noto-cjk
+          xvfb-run -a -s "-screen 0 1260x800x24" /usr/bin/python3 record_demo.py
+          identify -format "%s %wx%h %T\n" docs/dispatch.gif
+          test "$(identify docs/dispatch.gif | wc -l)" -ge 30
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/dispatch.gif
+          git diff --cached --quiet || git commit -m "Refresh dispatch preview from live editor"
+          git pull --rebase origin main
+          git push origin HEAD:main
