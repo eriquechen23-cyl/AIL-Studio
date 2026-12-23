@@ -29,9 +29,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/AIL-Studio.exe --generate-notes --draft
-      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.7.0 alpha 1'
+      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.8.0 alpha 1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v0.7.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.7.0 · 繁體中文 & English" --notes "Windows x64 · Unsigned preview. Switch languages in the toolbar. Preferences stay on this device. Existing project content is preserved."
+        run: gh release create v0.8.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.8.0 · Linked Markdown" --notes "Windows x64 · Unsigned preview. Export one spec or a linked folder. Open node notes directly and preserve handwritten additions across exports."
     permissions:
       contents: write
