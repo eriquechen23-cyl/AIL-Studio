@@ -92,6 +92,33 @@ EN={
     "摘要無效": "Invalid summary"
 }
 
+EN.update({
+    "節點文件識別碼無效": "Invalid node document ID",
+    "從目標節點開始，必要時再沿連結讀取上下游。以本索引為準。": "Start with the target node. Follow links only when needed. This index lists the active documents.",
+    "各節點僅執行一次，前置步驟全部成功後才可開始。獨立分支可平行處理。": "Run each node once after all prerequisites succeed. Independent branches may run concurrently.",
+    "專案索引": "Project index",
+    "前置步驟（全部成功後開始）": "Prerequisites (wait for all to succeed)",
+    "入口": "Entry",
+    "下一步": "Next steps",
+    "流程終點": "End of flow",
+    "下游各自檢查前置條件，已就緒的分支可以平行執行。": "Check dependencies for each successor. Ready branches may run concurrently.",
+    "補充說明（請寫在下方標記之後）": "Notes (write below the marker)",
+    "自動區已修改或檔名衝突，已停止寫入：": "Generated content changed or file conflict. Stopped writing: ",
+    "檔案已變動，請重新開啟：": "File changed. Reopen: ",
+    "補充說明": "Notes",
+    "匯出 Markdown ▾": "Export Markdown ▾",
+    "節點文件": "Node document",
+    "單檔 · 完整規格 Markdown": "Single file · Full specification",
+    "分檔 · 索引與節點 Markdown": "Linked files · Index and nodes",
+    "分檔前需儲存專案。文件會放在專案旁的 .spec 資料夾。": "Save the project first? Linked files will go in a sibling .spec folder.",
+    "已更新文件數：": "Files updated: ",
+    "選取節點後，按「節點文件」補充說明。": "Select a node and click Node document to add notes.",
+    "已複製": "Copied",
+    "複製路徑": "Copy path",
+    "要儲存補充說明嗎？": "Save notes?",
+    "請另選單檔輸出位置": "Choose a separate location for the single file."
+})
+
 def tr(key):
     return EN.get(key,key) if active=='en' else key
 
@@ -106,3 +133,4 @@ def load():
 def save():
     settings.parent.mkdir(exist_ok=True,parents=True)
     settings.write_text(json.dumps(active),encoding='utf8')
+
