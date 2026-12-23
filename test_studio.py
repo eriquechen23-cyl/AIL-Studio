@@ -14,12 +14,12 @@ class Tests(unittest.TestCase):
 
     def test_project(self):
         from studio import project
-        doc=project(' 派車 ')
+        doc=project(' 行情 ')
         self.assertEqual(list(doc['entities']),['START'])
-        doc['entities']['準備餐點']=[400,80,'','']
-        doc['relations'].append(['START','read','準備餐點'])
-        self.assertIn('START → read → 準備餐點',brief(json.loads(json.dumps(doc))))
-        self.assertEqual(doc['project'],'派車')
+        doc['entities']['取得行情']=[400,80,'','']
+        doc['relations'].append(['START','read','取得行情'])
+        self.assertIn('START → read → 取得行情',brief(json.loads(json.dumps(doc))))
+        self.assertEqual(doc['project'],'行情')
         doc['relations'][0].reverse()
         with self.assertRaises(ValueError):validate(doc)
         doc['relations'].clear()
@@ -31,10 +31,10 @@ class Tests(unittest.TestCase):
     def test_rename_and_description(self):
         from studio import demo,edit,dependencies
         d=demo()
-        edit(d,'準備餐點','打包水果','挑選蘋果')
-        self.assertIn('打包水果',dependencies(d)['整理清單'])
-        self.assertIn('挑選蘋果',brief(json.loads(json.dumps(d))))
-        with self.assertRaises(ValueError):edit(d,'打包水果','準備用品','')
+        edit(d,'取得行情','解析價格','轉換小數')
+        self.assertIn('解析價格',dependencies(d)['合併報表'])
+        self.assertIn('轉換小數',brief(json.loads(json.dumps(d))))
+        with self.assertRaises(ValueError):edit(d,'解析價格','取得產業','')
 
     def test_parallel(self):
         from studio import demo,dependencies,run_parallel
@@ -42,27 +42,27 @@ class Tests(unittest.TestCase):
         barrier=Barrier(2,timeout=5)
         done=[]
         def task(k):
-            if k in ('準備餐點','準備用品'):barrier.wait()
+            if k in ('取得行情','取得產業'):barrier.wait()
             done.append(k)
         run_parallel(dependencies(demo()),task)
         self.assertEqual(done[0],'START')
-        self.assertEqual(done[-1],'整理清單')
-        self.assertCountEqual(done[1:3],['準備餐點','準備用品'])
+        self.assertEqual(done[-1],'合併報表')
+        self.assertCountEqual(done[1:3],['取得行情','取得產業'])
 
     def test_bad_graph(self):
         from studio import demo,link
         d=demo()
-        link(d,'整理清單','準備餐點')
+        link(d,'合併報表','取得行情')
         with self.assertRaises(ValueError):brief(d)
         d=demo()
         d['relations'].pop(0)
         with self.assertRaises(ValueError):brief(d)
 
     def test_examples(self):
-        from studio import reading,demo,description,dependencies
-        for make in [reading,demo]:
+        from studio import quotes,demo,description,dependencies
+        for make in [quotes,demo]:
             d=validate(json.loads(json.dumps(make())))
             self.assertIn(d['summary'],brief(d))
             self.assertTrue(all(description(d,k) for k in d['entities'] if k!='START'))
             self.assertEqual(len(dependencies(d)),len(d['entities']))
-        self.assertEqual(dependencies(reading())['寫下感想'],['摘錄句子'])
+        self.assertEqual(dependencies(quotes())['匯出 CSV'],['取得行情'])
