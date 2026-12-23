@@ -3,7 +3,6 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
 import tkinter as tk
 import studio
 
@@ -27,9 +26,10 @@ def point(k, port=False):
 def add(k,x,y,desc):
     e=SimpleNamespace(x_root=app.c.winfo_rootx()+(x+104)*app.z,
                       y_root=app.c.winfo_rooty()+20+(y+52)*app.z)
-    with patch.object(studio.sd,'askstring',return_value=k):
-        app.create('Entity',e)
-    capture(25)
+    app.create('Entity',e)
+    capture(65)
+    app.inputs['title'].delete('1.0','end')
+    app.inputs['title'].insert('1.0',k)
     app.inputs['description'].insert('1.0',desc)
     app.apply()
     capture(85)
