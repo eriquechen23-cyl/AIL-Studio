@@ -29,9 +29,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/AIL-Studio.exe --generate-notes --draft
-      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.6.1 alpha 1'
+      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.7.0 alpha 1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v0.6.1-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.6.1 · Instant entities" --notes "Windows x64 · Unsigned preview. Click or drop to add an entity immediately. Rename later in the inspector."
+        run: gh release create v0.7.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.7.0 · 繁體中文 & English" --notes "Windows x64 · Unsigned preview. Switch languages in the toolbar. Preferences stay on this device. Existing project content is preserved."
     permissions:
       contents: write
