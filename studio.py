@@ -99,6 +99,12 @@ TYPES={'Entity':('E','實體','#3464be'),'Source':('S','資料來源','#7d54bc')
        'Action':('A','動作','#be571d'),'View':('V','介面',TEAL)}
 W,H=208,104
 
+def next_title(d):
+    i=1
+    while f'Entity {i}' in d['entities']:
+        i+=1
+    return f'Entity {i}'
+
 def link(d,a,b):
     if a==b or b==d.get('start') or a not in d['entities'] or b not in d['entities']:
         return None
@@ -482,20 +488,20 @@ class Studio:
         if 0<=x<self.c.winfo_width() and 0<=y<self.c.winfo_height():
             xy=self.world(x-W*self.z/2,y-H*self.z/2)
         else:
-            n=len(self.d['entities'])
-            xy=[65+310*(n%3),150+185*(n//3)]
-            while any(v[:2]==xy for v in self.d['entities'].values()):xy[1]+=24
-            xy=[min(5000,v) for v in xy]
-        k=sd.askstring('新增 '+kind,'節點名稱',initialvalue=kind+str(len(self.d['entities'])+1),parent=self.r)
-        if not k:return
-        k=k.strip()
-        if not k or k in self.d['entities'] or k.upper()=='START':
-            return msg.showwarning('Entity','請使用唯一名稱，START 為保留字')
+            # Try vacant grid positions before reusing any canvas space.
+            slots=([65+310*col,150+185*line] for line in range(27) for col in range(3))
+            xy=next((pos for pos in slots if all(abs(pos[0]-v[0])>W+20 or abs(pos[1]-v[1])>H+20
+                                                for v in self.d['entities'].values())),None)
+            if xy is None:
+                xy=self.world(self.c.winfo_width()/2,self.c.winfo_height()/2)
+        k=next_title(self.d)
         self.mark()
         self.d['entities'][k]=xy+['','']
         self.d.setdefault('kinds',{})[k]=kind
         self.sel=('node',k)
         self.refresh()
+        self.tip.config(text='已新增 '+k+'   ·   可直接拉線，稍後在右側修改標題')
+        self.c.focus_set()
         x,y=self.pos(k)
         if min(x,y)<0 or x+W*self.z>self.c.winfo_width() or y+H*self.z>self.c.winfo_height():self.fit()
 
@@ -592,6 +598,17 @@ if __name__=='__main__':
     if '--smoke-test' in sys.argv:
         root.update()
         assert app.c.find_all() and app.sel==('node','START')
+        click=SimpleNamespace(x_root=app.c.winfo_rootx()-30,y_root=app.c.winfo_rooty()+10)
+        app.create('Entity',click)
+        app.create('Entity',click)
+        assert app.sel==('node','Entity 2')
+        link(app.d,'Entity 1','Entity 2')
+        title=app.inputs['title']
+        title.delete('1.0','end')
+        title.insert('1.0','第二步')
+        app.apply()
+        assert app.d['relations'][0][2]=='第二步'
+        app.saved=deepcopy(app.d)
         app.change(demo())
         root.update()
         def point(k,port=False):
