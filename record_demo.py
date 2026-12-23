@@ -47,7 +47,7 @@ def wire(a,b,name):
     capture(55)
 
 Path('docs').mkdir(exist_ok=True)
-for make,name in [(studio.reading,'reading'),(studio.demo,'picnic')]:
+for make,name in [(studio.quotes,'quotes'),(studio.demo,'industry')]:
     d=make()
     app.saved=app.d.copy()
     app.change(studio.project(d['project']))
