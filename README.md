@@ -1,6 +1,6 @@
 # AIL Studio · Desktop preview
 
-離線的 Entity 關係圖編輯器。[下載 Windows x64 預覽版（未簽章）](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.5.0-alpha.1/AIL-Studio.exe)，直接執行，免安裝 Python。
+離線的 Entity 關係圖編輯器。[下載 Windows x64 預覽版（未簽章）](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.6.0-alpha.1/AIL-Studio.exe)，直接執行，免安裝 Python。
 
 從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
 
@@ -23,43 +23,53 @@
 請閱讀 SPEC.md，依照實作目標直接完成這個專案。
 每個 Entity 的標題與敘述代表使用者要完成的步驟。依 wait_for_all 判斷前置條件，
 允許沒有相依關係的步驟獨立進行，所有前置步驟完成後才能進入匯合節點。
-請建立可離線開啟的 index.html，包含完整樣式和互動邏輯，並附使用說明與測試。
+請用 Python 3.12 建立 main.py、test_main.py、README.md。先用 --demo 驗證模擬資料，再串接公開 API。
 依 SPEC.md 的驗收條件逐項測試，列出成功、失敗及未執行的項目。
 若無法直接寫入檔案，請按檔名分段輸出完整內容。無法執行的測試請提供手動驗收步驟。
 ```
 
-完成後在瀏覽器開啟產生的 index.html，依下方情境操作。若結果不符，把輸入、預期結果及實際結果交回同一個 Agent 修正。AIL Studio 不會自行傳送規格或呼叫模型。
+完成後在各自的專案資料夾執行下方指令。確認模擬結果後，移除 --demo 即可請程式讀取證交所資料。若結果不符，把輸入、預期結果及實際結果交回同一個 Agent 修正。AIL Studio 不會自行傳送規格或呼叫模型。
 
-## 範例一｜閱讀小卡
+## 範例一｜台股收盤價下載器
 
-先從故事中摘錄一句喜歡的話，再寫下感想。第二個步驟要等第一個步驟完成，適合練習依序執行。
+輸入多個股票代號，從 [TWSE OpenAPI](https://openapi.twse.com.tw/) 抓取最近一期日行情，輸出 CSV。資料日期以來源回傳值為準，不提供即時報價。
 
-| 標題 | 敘述 |
+| Entity 標題 | 敘述 |
 | --- | --- |
-| 摘錄句子 | 從故事中選一句話，例如「小船沿著星光回家」。 |
-| 寫下感想 | 用一句話說明為什麼喜歡這段文字，與原句一起放進小卡。 |
+| 取得行情 | 呼叫 [STOCK_DAY_ALL](https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL)，一次取得整批交易日、代號、名稱、收盤價與成交股數。 |
+| 匯出 CSV | 按輸入順序篩選並去重，保留前導零與缺值，輸出 quotes.csv。 |
 
-![建立閱讀小卡的兩個節點並依序預演](docs/reading.gif)
+![從取得行情拉線到匯出 CSV，預演循序任務](docs/quotes.gif)
 
-**交給 Agent**　[閱讀小卡完整規格](examples/reading.md) · [下載原始 Markdown](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/reading.md)
+[完整 Markdown 規格](examples/quotes.md) · [下載給 Agent](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/quotes.md)
 
-**驗收**　原句留白時，感想欄應鎖定。填入原句和感想後完成小卡，修改原句時預覽也要更新。
+```shell
+python main.py --demo --codes 0002,0001,0002,9999
+```
 
-## 範例二｜週末野餐
+驗收時應看到兩筆資料，0002 在前且收盤價留空，0001 在後。終端機提示找不到 9999。
 
-同時準備餐點和用品，兩份清單都完成後再合併。按「平行預演」可觀察兩條分支何時開始和匯合。
+## 範例二｜平行抓取行情與產業分類
 
-| 標題 | 敘述 |
+同時發出兩個 HTTP 請求，等兩份資料都回來，再輸出可依產業篩選的 HTML 報表。
+
+| Entity 標題 | 敘述 |
 | --- | --- |
-| 準備餐點 | 列出水果、三明治和飲用水，標記每一項的份量。 |
-| 準備用品 | 列出野餐墊、餐具與垃圾袋，確認沒有遺漏。 |
-| 整理清單 | 等餐點和用品都列好，再合併兩份清單並去除重複項目。 |
+| 取得行情 | 讀取日行情，股票代號 Code 保留為字串。 |
+| 取得產業 | 讀取[上市公司基本資料](https://openapi.twse.com.tw/v1/opendata/t187ap03_L)，僅取公司代號與產業別。 |
+| 合併報表 | 依代號做左連接，保留全部行情。沒有分類時顯示「未分類」。 |
 
-![準備餐點和用品，等兩條分支完成後合併野餐清單](docs/picnic.gif)
+![兩條資料擷取分支完成後匯合至報表](docs/industry.gif)
 
-**交給 Agent**　[週末野餐完整規格](examples/picnic.md) · [下載原始 Markdown](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/picnic.md)
+[完整 Markdown 規格](examples/industry.md) · [下載給 Agent](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/industry.md)
 
-**驗收**　先完成用品清單，確認還沒有總表。再完成餐點清單，確認總表出現且同名項目只保留一次。
+```shell
+python main.py --demo
+```
+
+打開 report.html，選產業 07 應只看到 0001，選「未分類」應只看到 0002。
+
+兩份範本都使用虛構測試資料。上面的指令適用於 Agent 完成實作後的專案。AIL Studio 本身只預演相依關係。
 
 ## 在畫布上建立關係
 
