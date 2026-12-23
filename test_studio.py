@@ -95,3 +95,46 @@ class Tests(unittest.TestCase):
             language.settings.write_text('invalid')
             language.load()
             self.assertIn('## 執行計畫',brief(original))
+
+
+    def test_linked_pages(self):
+        from studio import demo,export_pages,folder,full_md,edit,unpack_md,drop_node
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as tmp:
+            d=demo()
+            path=Path(tmp)/'graph.ail'
+            out=folder(path)
+            names,count=export_pages(d,out)
+            self.assertEqual(count,5)
+            self.assertEqual(export_pages(d,out)[1],0)
+            a,b,c=list(d['entities'])[1:]
+            for n in (a,b):
+                self.assertIn(names[n],(out/'START.md').read_text(encoding='utf8'))
+                self.assertIn(names[n],(out/names[c]).read_text(encoding='utf8'))
+            file=out/names[a]
+            self.assertIn(names[c],file.read_text(encoding='utf8'))
+            with file.open('a',encoding='utf8') as f:f.write('補充 **timeout** 10s')
+            d=json.loads(json.dumps(d))
+            self.assertEqual(export_pages(d,out)[1],0)
+            edit(d,a,a,'改這個節點')
+            self.assertEqual(export_pages(d,out)[1],1)
+            edit(d,a,'新名稱 / 非檔名','更新')
+            self.assertEqual(export_pages(d,out)[0]['新名稱 / 非檔名'],names[a])
+            self.assertIn('timeout',unpack_md(file)[1])
+            self.assertIn('timeout',full_md(d,path))
+            drop_node(d,'新名稱 / 非檔名')
+            export_pages(d,out)
+            self.assertTrue(file.exists())
+            self.assertNotIn(names[a],(out/'INDEX.md').read_text(encoding='utf8'))
+
+    def test_protect_documents(self):
+        from studio import demo,export_pages,write_md
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp)/'INDEX.md'
+            p.write_text('custom',encoding='utf8')
+            with self.assertRaises(ValueError):export_pages(demo(),p.parent)
+            with self.assertRaises(ValueError):write_md(p,'replace','different')
+            self.assertEqual(p.read_text(encoding='utf8'),'custom')
