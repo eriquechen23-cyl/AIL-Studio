@@ -28,14 +28,32 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):project(' ')
 
 
-    def test_notes_and_edges(self):
-        from studio import demo,link,drop_node
+    def test_rename_and_description(self):
+        from studio import demo,edit,dependencies
         d=demo()
-        self.assertIsNone(link(d,'Truck','START'))
-        self.assertIsNone(link(d,'Truck','Truck'))
-        self.assertEqual(link(d,'Truck','PostgreSQL'),3)
-        self.assertIn('只列出可派遣的車輛。',brief(validate(json.loads(json.dumps(d)))))
-        drop_node(d,'Truck')
-        validate(d)
-        self.assertNotIn('Truck',d['notes'])
-        self.assertEqual(len(d['relations']),1)
+        edit(d,'Truck','貨車','讀取車輛')
+        self.assertIn('貨車',dependencies(d)['DispatchOrder'])
+        self.assertIn('讀取車輛',brief(json.loads(json.dumps(d))))
+        with self.assertRaises(ValueError):edit(d,'貨車','Driver','')
+
+    def test_parallel(self):
+        from studio import demo,dependencies,run_parallel
+        from threading import Barrier
+        barrier=Barrier(2,timeout=5)
+        done=[]
+        def task(k):
+            if k in ('Truck','Driver'):barrier.wait()
+            done.append(k)
+        run_parallel(dependencies(demo()),task)
+        self.assertEqual(done[0],'START')
+        self.assertEqual(done[-1],'DispatchOrder')
+        self.assertCountEqual(done[1:3],['Truck','Driver'])
+
+    def test_bad_graph(self):
+        from studio import demo,link
+        d=demo()
+        link(d,'DispatchOrder','Truck')
+        with self.assertRaises(ValueError):brief(d)
+        d=demo()
+        d['relations'].pop(0)
+        with self.assertRaises(ValueError):brief(d)
