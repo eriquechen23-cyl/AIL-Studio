@@ -1,16 +1,90 @@
-# AIL Studio · Desktop preview
+# AIL Studio
 
-離線的 Entity 關係圖編輯器。[下載 Windows x64 預覽版（未簽章）](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe)，直接執行，免安裝 Python。
+**畫出流程，讓 AI 知道哪些步驟可以同時做，哪些必須等。**
 
-從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
+Draw a workflow. Export a Markdown spec that tells your coding agent what can run in parallel and what has to wait.
 
-## 繁體中文 / English
+[下載 Windows x64 預覽版](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe) · [English](#english) · [看範例規格](examples/industry.md) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
 
-點選工具列右上角的 **English** 或 **繁體中文** 即可切換。語言偏好儲存在本機，重新開啟後仍會保留。介面、之後開啟的內建範例與 Markdown 指引會使用選定語言。既有專案的標題、敘述和關係名稱保持原文。
+你請 AI「抓取台股行情和產業分類，合併成一份報表」。這句話說明了要做什麼，但 AI 還得決定，抓行情時要不要等產業資料先回來。
 
-Use **English** or **繁體中文** in the top toolbar. The app remembers your selection locally. The interface, newly opened examples and exported instructions follow your selection. Your project text stays unchanged.
+在 **AIL Studio**，從 START 拉出兩條線，分別接到「取得行情」和「取得產業」，再讓它們匯入「合併報表」。兩個請求可以同時發出，報表則要等兩份資料都到齊。
 
-## 從畫布到可執行的專案
+按下「匯出 Agent 文件」，這個決定就會寫進 Markdown。你可以把同一份規格交給 **Codex、Claude 或 Gemini** 實作。
+
+![從建立兩條平行分支、匯出 Markdown，到模擬交給 Codex 製作產業報表](docs/industry.gif)
+
+*前段為編輯器實際操作，後段為模擬 Codex 交付與虛構資料展示。AIL Studio 在本機離線運作，不會自動上傳專案或呼叫模型。*
+
+## 一條連線，如何變成程式規格？
+
+在畫布上，連線代表「前一步成功，下一步才能開始」。匯出後，Agent 可以直接讀到每個節點的前置條件。以下節錄自[產業報表規格](examples/industry.md)，省略敘述欄位。
+
+```json
+{
+  "title": "合併報表",
+  "wait_for_all": ["取得行情", "取得產業"]
+}
+```
+
+- **先畫，再命名。** 點一下就能新增 Entity。之後再填標題與敘述，改名時連線會一起更新。
+- **交付前先預演。** 觀察分支何時開始、何時匯合。循環依賴或從 START 到不了的節點，會在預演與匯出時提示。
+- **保留兩份檔案。** `.ail` 保存可編輯的畫布，`.md` 則方便交給 Agent、同事審閱或放進 Git 追蹤。
+
+## 第一次使用
+
+1. [下載 AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe)，直接執行。這是未簽章的 Windows x64 預覽版，免安裝 Python。右上角可切換繁體中文與英文。
+2. 從左下角打開「範例二｜產業報表」，按「平行預演」。試著觀察「合併報表」在哪個時間點開始。
+3. 點「匯出 Agent 文件」，另存為 `SPEC.md`，補上交付格式和驗收條件。也可以直接使用下方已補齊的範本。
+4. 將 `SPEC.md` 放進專案資料夾，或附加到支援檔案的對話裡，貼上這段指令。
+
+```text
+請依照 SPEC.md 實作這個專案。沒有相依關係的任務可以平行處理，
+每個節點必須等 wait_for_all 列出的前置任務全部成功後才能開始。
+請交付可執行的程式、測試和 README，逐項列出驗收結果。
+如果有無法執行的測試，請標明原因和手動驗證方式。
+```
+
+## 選一個 Python 專案試試
+
+| 範例 | 練習重點 | 交給 Agent 的完整規格 |
+| --- | --- | --- |
+| 01 台股收盤價下載器 | 依序取得行情、篩選代號、匯出 CSV | [quotes.md](examples/quotes.md) |
+| 02 產業報表 | 平行請求兩份資料，合併成可篩選的 HTML 報表 | [industry.md](examples/industry.md) |
+
+兩份規格都附虛構測試資料和驗收條件。可以先讓 Agent 以 `--demo` 測試，確認結果後再接證交所公開 API。
+
+<details>
+<summary>觀看範例一的完整操作 GIF</summary>
+
+![匯出股票下載器規格，模擬提交 Codex 並查看 CSV 結果](docs/quotes.gif)
+
+</details>
+
+## English
+
+**AIL Studio is an offline desktop editor for planning software with coding agents.** Give each task a title and a description, then draw its dependencies. Export the graph as a Markdown file for Codex, Claude or Gemini.
+
+Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
+
+1. [Download the unsigned Windows x64 preview](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe) and select **English** in the toolbar. No Python installation is required.
+2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
+3. Choose **Export Markdown** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
+
+```text
+Implement the project described in SPEC.md. Run independent tasks concurrently.
+Start each task only after all dependencies in wait_for_all succeed.
+Include runnable code, tests and a README. Report which checks passed, failed or were skipped.
+```
+
+The GIFs show the editor in action, followed by a simulated Codex handoff and fictional results. The downloadable example briefs are in Traditional Chinese. Opening a built-in example in English gives you an English workflow to export.
+
+## 使用與開發指南
+
+<details>
+<summary>Codex、Claude、Gemini 交付方式與兩個範例的驗收步驟</summary>
+
+### 從畫布到可執行的專案
 
 兩支 GIF 前段錄製 AIL Studio 操作。後段模擬附加 SPEC.md、請 Codex 製作專案、執行示範與查看輸出。結果使用虛構測試資料，未實際向 Codex 或證交所傳送資料。
 
@@ -40,7 +114,7 @@ The GIFs show the editor followed by a simulated Codex handoff and sample output
 
 完成後在各自的專案資料夾執行下方指令。確認模擬結果後，移除 --demo 即可請程式讀取證交所資料。若結果不符，把輸入、預期結果及實際結果交回同一個 Agent 修正。AIL Studio 不會自行傳送規格或呼叫模型。
 
-## 範例一｜台股收盤價下載器
+### 範例一｜台股收盤價下載器
 
 輸入多個股票代號，從 [TWSE OpenAPI](https://openapi.twse.com.tw/) 抓取最近一期日行情，輸出 CSV。資料日期以來源回傳值為準，不提供即時報價。
 
@@ -49,7 +123,7 @@ The GIFs show the editor followed by a simulated Codex handoff and sample output
 | 取得行情 | 呼叫 [STOCK_DAY_ALL](https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL)，一次取得整批交易日、代號、名稱、收盤價與成交股數。 |
 | 匯出 CSV | 按輸入順序篩選並去重，保留前導零與缺值，輸出 quotes.csv。 |
 
-![匯出 MD、模擬交付 Codex 並預覽 CSV](docs/quotes.gif)
+
 
 [完整 Markdown 規格](examples/quotes.md) · [下載給 Agent](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/quotes.md)
 
@@ -59,7 +133,7 @@ python main.py --demo --codes 0002,0001,0002,9999
 
 驗收時應看到兩筆資料，0002 在前且收盤價留空，0001 在後。終端機提示找不到 9999。
 
-## 範例二｜平行抓取行情與產業分類
+### 範例二｜平行抓取行情與產業分類
 
 同時發出兩個 HTTP 請求，等兩份資料都回來，再輸出可依產業篩選的 HTML 報表。
 
@@ -69,7 +143,7 @@ python main.py --demo --codes 0002,0001,0002,9999
 | 取得產業 | 讀取[上市公司基本資料](https://openapi.twse.com.tw/v1/opendata/t187ap03_L)，僅取公司代號與產業別。 |
 | 合併報表 | 依代號做左連接，保留全部行情。沒有分類時顯示「未分類」。 |
 
-![平行預演後模擬交付 Codex，查看可篩選的 HTML 報表](docs/industry.gif)
+
 
 [完整 Markdown 規格](examples/industry.md) · [下載給 Agent](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/industry.md)
 
@@ -80,6 +154,17 @@ python main.py --demo
 打開 report.html，選產業 07 應只看到 0001，選「未分類」應只看到 0002。
 
 兩份範本都使用虛構測試資料。上面的指令適用於 Agent 完成實作後的專案。AIL Studio 本身只預演相依關係。
+
+</details>
+
+<details>
+<summary>畫布操作、平行預演與語言設定</summary>
+
+## 繁體中文 / English
+
+點選工具列右上角的 **English** 或 **繁體中文** 即可切換。語言偏好儲存在本機，重新開啟後仍會保留。介面、之後開啟的內建範例與 Markdown 指引會使用選定語言。既有專案的標題、敘述和關係名稱保持原文。
+
+Use **English** or **繁體中文** in the top toolbar. The app remembers your selection locally. The interface, newly opened examples and exported instructions follow your selection. Your project text stays unchanged.
 
 ## 在畫布上建立關係
 
@@ -95,6 +180,13 @@ python main.py --demo
 
 預演以每個節點 0.8 秒的模擬工作展示排程，不會執行敘述中的指令或連接資料庫。若有迴圈或節點無法從 START 抵達，仍可儲存草稿，預演及匯出前需修正。
 
+</details>
+
+<details>
+<summary>從原始碼啟動、測試與 Windows 打包</summary>
+
+從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
+
 ## Windows 發布
 
 將整個資料夾內容連同 .github 推到 GitHub。Actions → Windows → Run workflow 可測試打包並下載 artifact。推送 v 開頭的版本標籤會另建草稿 Release。請在 Windows 試跑未簽章的 exe，確認後發布草稿。若 Actions 被停用或限制寫入，請檢查 repo 權限。
@@ -106,3 +198,11 @@ py -3 -m unittest
 py -3 -m pip install pyinstaller==6.14.2
 py -3 -m PyInstaller --onefile --windowed --name AIL-Studio studio.py
 ```
+
+</details>
+
+## 你會用 AIL Studio 畫什麼？
+
+如果這個工具幫你把一段難說清楚的需求畫出來，歡迎點 **Star**。如果有哪種流程還畫不出來，請在 [Issues](https://github.com/eriquechen23-cyl/AIL-Studio/issues) 留下一個去識別化的例子，說明你希望哪些步驟一起開始、哪些需要等待。
+
+If AIL Studio helps you explain a workflow, give it a **Star**. Have a dependency you can’t express yet? [Share a small example](https://github.com/eriquechen23-cyl/AIL-Studio/issues).
