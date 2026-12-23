@@ -1,6 +1,6 @@
 # AIL Studio · Desktop preview
 
-離線的 Entity 關係圖編輯器。[下載 Windows x64 預覽版（未簽章）](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.6.0-alpha.1/AIL-Studio.exe)，直接執行，免安裝 Python。
+離線的 Entity 關係圖編輯器。[下載 Windows x64 預覽版（未簽章）](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.6.1-alpha.1/AIL-Studio.exe)，直接執行，免安裝 Python。
 
 從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
 
@@ -74,7 +74,7 @@ python main.py --demo
 ## 在畫布上建立關係
 
 1. 點「＋ 新增專案」命名，或從左下角選擇範例一或範例二。新專案有唯一 START 入口，只能向外連線。
-2. 點擊左側元件，或拖到畫布上放開後命名。選取卡片，在右側輸入唯一標題與多行敘述，按「套用變更」。
+2. 點一下左側「實體」或拖入畫布，立即建立 Entity 1、Entity 2 等暫名卡片。可以先拉線，之後再選取卡片，在右側修改標題與敘述，按「套用變更」。改名會同步更新連線。
 3. 按住來源卡片右側綠點，拖到另一張卡片放開。直接輸入關係名稱，日後點擊線上的文字可修改。需要取消時，拖到空白處再放開。
 4. 拖曳空白處平移，滾輪縮放，點「全圖」置中。點左側節點名稱可快速定位。選取節點或關係後用 Delete 刪除，工具列可復原與重做。
 5. 儲存 .ail 專案（UTF-8 JSON，含畫布位置）。「匯出 Agent 文件」會將節點敘述、關係與 wait_for_all 前置條件一併另存為 Markdown，供本機 Agent 使用。舊版的欄位、約束及備註會合併顯示在敘述中。
