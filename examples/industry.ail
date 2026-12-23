@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "project": "範例二｜產業報表",
+  "start": "START",
+  "entities": {
+    "START": [
+      65,
+      150,
+      "",
+      ""
+    ],
+    "取得行情": [
+      390,
+      45,
+      "GET https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL，一次讀取整批日行情。保留 Date、Code、Name、ClosingPrice、TradeVolume，代號用字串，缺價留空。",
+      ""
+    ],
+    "取得產業": [
+      390,
+      285,
+      "GET https://openapi.twse.com.tw/v1/opendata/t187ap03_L，只取公司代號和產業別，保留前導零。",
+      ""
+    ],
+    "合併報表": [
+      720,
+      165,
+      "等兩個請求都成功，以 Code 對公司代號做左連接。無對應者標示未分類，依產業別篩選 report.html。",
+      ""
+    ]
+  },
+  "relations": [
+    [
+      "START",
+      "行情",
+      "取得行情"
+    ],
+    [
+      "START",
+      "產業",
+      "取得產業"
+    ],
+    [
+      "取得行情",
+      "價格",
+      "合併報表"
+    ],
+    [
+      "取得產業",
+      "分類",
+      "合併報表"
+    ]
+  ],
+  "summary": "用 Python 同時抓取日行情和產業分類，按代號合併，輸出可在瀏覽器開啟的 HTML 報表。",
+  "file_ids": {
+    "START": "node-000000000000",
+    "取得行情": "node-000000000001",
+    "取得產業": "node-000000000002",
+    "合併報表": "node-000000000003"
+  }
+}
