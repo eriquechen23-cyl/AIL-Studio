@@ -18,7 +18,9 @@ async def check_live(client,canvas):
         assert not reply.isError,reply.content
         return json.loads(reply.content[0].text)
     path=str(canvas)
-    assert canvas in map(Path,(await call('list_ail'))['canvases'])
+    # Windows may hand the client an 8.3 temp path and the server its long form.
+    listed=(await call('list_ail'))['canvases']
+    assert any(canvas.samefile(candidate) for candidate in listed), (canvas,listed)
     info=await call('read_ail',canvas=path)
     root=tk.Tk()
     try:
