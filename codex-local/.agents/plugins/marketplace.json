@@ -1,0 +1,10 @@
+{
+  "name": "ail-local",
+  "interface": {"displayName": "AIL Studio Local"},
+  "plugins": [{
+    "name": "ail-studio",
+    "source": {"source": "local", "path": "./plugins/ail-studio"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Productivity"
+  }]
+}

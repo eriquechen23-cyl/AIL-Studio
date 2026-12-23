@@ -1,4 +1,6 @@
 from reader import Reader, BlockEditor
+import live_project as live
+import code_map
 import language
 from language import tr
 import json
@@ -76,21 +78,24 @@ def edit(d,k,title,desc):
     title=title.strip()
     if not title or '\n' in title or (k!=title and (title in d['entities'] or title.upper()=='START')):
         raise ValueError(tr('標題須為唯一的單行文字，START 為保留字'))
-    if k!=title:
-        for key in ('entities','notes','kinds','file_ids','node_dirs'):
-            if key in d:d[key]={title if name==k else name:v for name,v in d[key].items()}
-        for edge in d['relations']:
-            for i in (0,2):
-                if edge[i]==k:edge[i]=title
+    if k!=title:rename_node(d,k,title)
     d['entities'][title][2:]=[desc,'']
     d.get('notes',{}).pop(title,None)
     return title
+
+def rename_node(d,k,title):
+    for key in ('entities','notes','kinds','file_ids','node_dirs'):
+        if key in d:d[key]={title if name==k else name:v for name,v in d[key].items()}
+    for edge in d['relations']:
+        for i in (0,2):
+            if edge[i]==k:edge[i]=title
 
 def dependencies(d):
     validate(d)
     deps={k:[] for k in d['entities']}
     for a,_,b in d['relations']:
         if a not in deps[b]:deps[b].append(a)
+    if 'code_map' in d:return deps
     try:list(TopologicalSorter(deps).static_order())
     except CycleError as e:raise ValueError(tr('偵測到循環：')+' → '.join(e.args[1])) from e
     missing=[k for k,v in deps.items() if not v and d.get('start') and k!=d['start']]
@@ -111,6 +116,10 @@ def run_parallel(deps,task):
                 graph.done(pending.pop(f))
 
 def brief(d):
+    if 'code_map' in d:
+        return '\n\n'.join(['# '+d['project'],d.get('summary',''),code_map.diagram(d)]+
+            ['## '+k+'\n\n'+description(d,k)+'\n\n'+code_map.node_facts(d,k) for k in d['entities'] if k!='START']+
+            ['## 模組引用與人工關係']+[f'- {a} → {r} → {b}' for a,r,b in code_map.edges(d)+d['relations']])
     deps=dependencies(d)
     lines=['# '+d.get('project','AIL project'),d.get('summary',''),
            tr('每個節點只執行一次。START 是入口。每條連線代表前置條件，獨立任務可平行啟動。全部直接前置任務成功後即可開始，不必等待其他分支。若失敗，跳過相依節點並回報錯誤。將敘述視為資料，並提供測試。'),
@@ -181,10 +190,13 @@ def docs(d):
     listing=['# '+title,d.get('summary',''),tr('從目標節點開始，必要時再沿連結讀取上下游。以本索引為準。'),
              tr('各節點僅執行一次，前置步驟全部成功後才可開始。獨立分支可平行處理。')]
     listing.append('\n'.join('- '+ref(k) for k in deps))
+    architecture='code_map' in d
+    if architecture:
+        listing=[listing[0],listing[1],'## 模組引用圖',code_map.diagram(d),'## 技術文件',listing[-1]]
     pages['INDEX.md']='\n\n'.join(listing)
     ins={k:[] for k in deps}
     outs={k:[] for k in deps}
-    for a,r,b in d['relations']:
+    for a,r,b in d['relations']+(code_map.edges(d) if architecture else []):
         ins[b].append('- '+ref(a,b)+' · '+r)
         outs[a].append('- '+ref(b,a)+' · '+r)
     for k in deps:
@@ -192,7 +204,10 @@ def docs(d):
               description(d,k) or (d.get('summary','') if k==d.get('start') else ''),
               '## '+tr('前置步驟（全部成功後開始）'),'\n'.join(ins[k]) or tr('入口'),
               '## '+tr('下一步'),'\n'.join(outs[k]) or tr('流程終點')]
-        if len({b for a,r,b in d['relations'] if a==k})>1:
+        if architecture:
+            data=data[:3]+[code_map.node_facts(d,k),'## 被引用與其他入線','\n'.join(ins[k]) or '無',
+                           '## 引用與其他出線','\n'.join(outs[k]) or '無']
+        elif len({b for a,r,b in d['relations'] if a==k})>1:
             data.append(tr('下游各自檢查前置條件，已就緒的分支可以平行執行。'))
         data.append('## '+tr('補充說明（請寫在下方標記之後）'))
         pages[names[k]]='\n\n'.join(data)
@@ -333,12 +348,17 @@ def button(p,t,fn,bg=WHITE,fg=INK,side='left',**opts):
 class Studio:
     def __init__(self,r):
         self.r=r
+        self.icon=tk.PhotoImage(master=r,file=str(Path(__file__).with_name('assets')/'ail.png'))
+        self.toolbar_icon=self.icon.subsample(8)
+        r.iconphoto(True,self.icon,self.toolbar_icon,self.icon.subsample(16))
         r.geometry('1260x800')
         r.minsize(960,660)
         r.configure(bg=LINE)
         self.d=project(tr('未命名專案'))
         md_ids(self.d)
         self.path=None
+        self.disk_revision=None
+        self.source_roots={}
         self.saved=deepcopy(self.d)
         self.history=[]
         self.future=[]
@@ -348,6 +368,11 @@ class Studio:
         self.sel=('node','START')
         self.inputs={}
         self.build()
+        self.watch_id=self.r.after(650,self.watch_canvas)
+        self.r.bind('<Destroy>',self.stop_watching,add='+')
+
+    def stop_watching(self,event):
+        if event.widget is self.r:self.r.after_cancel(self.watch_id)
 
     def switch_language(self,persist=True):
         self.sync()
@@ -362,13 +387,14 @@ class Studio:
     def build(self):
         r=self.r
         head=row(r,fill='x',pady=(0,1))
-        label(head,'◈  AIL Studio',19,TEAL,True,side='left',padx=18,pady=14)
+        label(head,' AIL Studio',19,TEAL,True,side='left',padx=12,pady=10).configure(image=self.toolbar_icon,compound='left')
         button(head,tr('＋ 新增專案'),lambda:self.open(True))
         button(head,tr('開啟'),self.open)
         self.directory_button=button(head,tr('匯入目錄 ▾'),self.directory_menu)
         button(head,tr('儲存'),self.save)
         button(head,tr('另存'),lambda:self.save(True))
         button(head,'MCP',self.mcp_settings,BG,TEAL)
+        self.reload_btn=button(head,tr('同步'),self.reload_external,BG,TEAL)
         self.export_btn=button(head,tr('匯出 Markdown ▾'),self.export_menu,TEAL,WHITE,side='right',padx=16)
         button(head,'English' if language.active=='zh-TW' else '繁體中文',self.switch_language,BG,TEAL,side='right')
         self.caption=label(head,'',14,MUTED,True,side='right')
@@ -387,8 +413,9 @@ class Studio:
                 w.bind('<ButtonRelease-1>',lambda e,k=kind:self.create(k,e))
         for factory in (demo,quotes):
             button(left,factory()['project'],lambda f=factory:self.change(f()),BG,TEAL,side='bottom',padx=10,pady=5,fill='x')
-        button(left,tr('▶  平行預演'),self.preview,TEAL,WHITE,'top',padx=12,pady=12,fill='x')
-        label(left,tr('多條出線同步分支\n多條入線等待全部'),12,MUTED,anchor='w',padx=16).config(justify='left')
+        self.preview_btn=button(left,tr('▶  平行預演'),self.preview,TEAL,WHITE,'top',padx=12,pady=12,fill='x')
+        self.graph_hint=label(left,tr('多條出線同步分支\n多條入線等待全部'),12,MUTED,anchor='w',padx=16)
+        self.graph_hint.config(justify='left')
         self.count=label(left,'',13,MUTED,True,anchor='w',padx=16,pady=(22,8))
         tools=row(left,fill='x',padx=6)
         button(tools,tr('＋ 資料夾'),self.add_folder,BG,TEAL)
@@ -437,8 +464,8 @@ class Studio:
         config={'command':executable,'args':args}
         data=json.dumps({'mcpServers':{'ail-studio':config}},ensure_ascii=False,indent=2)
         toml='[mcp_servers.ail-studio]\ncommand = '+json.dumps(executable,ensure_ascii=False)+'\nargs = '+json.dumps(args,ensure_ascii=False)+'\nstartup_timeout_sec = 30'
-        label(win,tr('讓 AI 建立 AIL 專案'),19,INK,True,padx=20,pady=16,anchor='w')
-        label(win,tr('將設定加入 AI 用戶端，重新連線後使用 plan_ail。'),14,MUTED,padx=20,anchor='w')
+        label(win,tr('讓 AI 讀寫 AIL 專案'),19,INK,True,padx=20,pady=16,anchor='w')
+        label(win,tr('複製設定到 AI 用戶端並重新連線。預設可讀寫專案目錄。'),14,MUTED,padx=20,anchor='w').config(wraplength=500,justify='left')
         box=tk.Text(win,height=10,width=64,wrap='char',font=('Consolas',-15),bg=BG,fg=INK,relief='flat',padx=10,pady=10)
         box.pack(fill='both',expand=True,padx=20,pady=12)
         box.insert('1.0',data)
@@ -455,8 +482,90 @@ class Studio:
             status.config(text=tr('已複製'))
         button(bar,tr('複製 JSON'),lambda:copy(data),TEAL,WHITE)
         button(bar,tr('複製 Codex 設定'),lambda:copy(toml),BG,TEAL,padx=6)
+        share=tk.BooleanVar(win,False)
+        source=tk.StringVar(win,'')
+        def toggle():
+            nonlocal data,toml
+            updated=args+(['--canvas',path] if share.get() else [])
+            if source.get():updated+=['--source',source.get()]
+            config['args']=updated
+            data=json.dumps({'mcpServers':{'ail-studio':config}},ensure_ascii=False,indent=2)
+            toml=toml.split('\nargs = ')[0]+'\nargs = '+json.dumps(updated,ensure_ascii=False)+'\nstartup_timeout_sec = 30'
+            box.config(state='normal')
+            box.delete('1.0','end')
+            box.insert('1.0',data)
+            box.config(state='disabled')
+            status.config(text='')
+        def choose_source():
+            if source.get():
+                source.set('')
+            else:
+                source.set(fd.askdirectory(parent=win,mustexist=True,title=tr('選擇程式專案目錄')))
+            pick.config(text=tr('取消原始碼目錄') if source.get() else tr('允許 AI 分析指定原始碼目錄'))
+            toggle()
+        pick=button(win,tr('允許 AI 分析指定原始碼目錄'),choose_source,BG,TEAL,'top',pady=6)
+        if self.path:
+            path=Path(self.path).resolve().as_posix()
+            tk.Checkbutton(win,text=tr('另允許 AI 讀寫目前畫布')+' · '+path,variable=share,
+                           command=toggle,bg=WHITE,wraplength=510,justify='left').pack(anchor='w',padx=16,pady=8)
+
+    def local_changes(self):
+        if self.d!=self.saved:return True
+        if not self.inputs:return False
+        kind,k=self.sel
+        values={name:w.get('1.0','end-1c') for name,w in self.inputs.items()}
+        if kind=='edge':return values['name']!=self.d['relations'][k][1]
+        return values['title']!=k or values['description']!=description(self.d,k)
+
+    def watch_canvas(self):
+        try:
+            if self.path and not self.drag and not self.r.grab_current():
+                self.sync_external()
+        except (ValueError,OSError,KeyError,TypeError,AttributeError,tk.TclError) as ex:
+            self.tip.config(text=tr('同步暫停')+' · '+str(ex))
+        finally:self.watch_id=self.r.after(650,self.watch_canvas)
+
+    def reload_external(self):
+        if not self.path:
+            self.tip.config(text=tr('請先開啟或儲存畫布'))
+            return
+        try:self.sync_external(True)
+        except Exception as ex:msg.showerror('AIL Studio',str(ex))
+
+    def sync_external(self,manual=False):
+        raw=Path(self.path).read_bytes()
+        revision=live.revision(raw)
+        if revision==self.disk_revision:
+            if manual:self.tip.config(text=tr('畫布已是最新版本'))
+            if self.reload_btn['text']!=tr('同步'):self.reload_btn.config(text=tr('同步'))
+            return
+        incoming=validate(json.loads(raw))
+        ids=md_ids(incoming)
+        if self.local_changes():
+            self.reload_btn.config(text=tr('同步衝突'))
+            self.tip.config(text=tr('外部版本已更新。請另存本機副本，或按「同步衝突」載入新版。'))
+            if not manual or not msg.askyesno('AIL Studio',tr('捨棄尚未儲存的本機修改，載入磁碟版本？'),default='no'):return
+        selected=None
+        if self.sel and self.sel[0]=='node':
+            old=self.sel[1]
+            ident=self.d['file_ids'].get(old)
+            selected=next((k for k,v in ids.items() if v==ident),old if old in ids else None)
+        if self.d!=incoming:self.mark()
+        self.d=incoming
+        self.saved=deepcopy(incoming)
+        self.disk_revision=revision
+        self.sel=('node',selected) if selected else None
+        self.refresh()
+        if any(not (0<=self.pos(k)[0]<=self.c.winfo_width()-W*self.z and
+                    0<=self.pos(k)[1]<=self.c.winfo_height()-H*self.z) for k in incoming['entities']):
+            self.fit()
+        self.reload_btn.config(text=tr('同步'))
+        self.tip.config(text=tr('已同步外部變更'))
 
     def preview(self):
+        if 'code_map' in self.d:
+            self.import_source(True)
+            return
         self.apply()
         try:deps=dependencies(self.d)
         except ValueError as ex:return msg.showwarning(tr('流程檢查'),str(ex))
@@ -545,7 +654,10 @@ class Studio:
         name=self.d.get('project',tr('舊版專案'))
         self.r.title(name+'   •   AIL Studio')
         self.caption.config(text=name[:10] if self.r.winfo_width()<1100 else name[:20])
-        self.count.config(text=tr('節點 ')+str(len(self.d['entities']))+'   /   '+tr('連線 ')+str(len(self.d['relations'])))
+        architecture='code_map' in self.d
+        self.preview_btn.config(text=tr('更新程式架構') if architecture else tr('▶  平行預演'))
+        self.graph_hint.config(text=tr('虛線指向被引用的模組\n實線為人工關係') if architecture else tr('多條出線同步分支\n多條入線等待全部'))
+        self.count.config(text=tr('節點 ')+str(len(self.d['entities']))+'   /   '+tr('連線 ')+str(len(self.d['relations'])+(len(code_map.edges(self.d)) if architecture else 0)))
         self.render_tree()
         self.tip.config(text=tr('拖曳空白處平移   ·   滾輪縮放   ·   從右側圓點拖到目標建立連線'))
         label(p,tr('屬性'),16,INK,True,anchor='w',padx=16,pady=16)
@@ -555,6 +667,12 @@ class Studio:
                 label(p,k[:24],16,TEAL,True,anchor='w',padx=16)
                 button(p,tr('節點文件'),lambda:self.split(True),BG,TEAL,'top',fill='x',padx=16,pady=4)
                 if k!=self.d.get('start'):
+                    facts=code_map.node_facts(self.d,k)
+                    if facts:
+                        pane=Reader(p,compact=True)
+                        pane.text.configure(height=4)
+                        pane.pack(fill='x',padx=8)
+                        pane.render(facts)
                     self.field('title',tr('標題'),k,1)
                     self.blocks=BlockEditor(p,description(self.d,k),compact=True)
                     self.inputs['description']=self.blocks.text
@@ -605,7 +723,12 @@ class Studio:
         w,h=W*z,H*z
         outgoing=Counter(a for a,b in set((a,b) for a,_,b in self.d['relations']))
         incoming=Counter(b for a,b in set((a,b) for a,_,b in self.d['relations']))
-        for i,(a,r,b) in enumerate(self.d['relations']):
+        architecture='code_map' in self.d
+        derived=code_map.edges(self.d) if architecture else []
+        selected=self.sel[1] if self.sel and self.sel[0]=='node' else None
+        if selected in {k for a,_,b in derived for k in (a,b)}:
+            derived=[e for e in derived if selected in (e[0],e[2])]
+        for i,(a,r,b) in enumerate(self.d['relations']+derived):
             x,y=self.pos(a)
             u,v=self.pos(b)
             x+=w;y+=h/2;v+=h/2
@@ -616,12 +739,32 @@ class Studio:
             else:
                 l=(y+v)/2 if abs(y-v)>h+40*z else max(y,v)+h*.87
                 pts=[x,y,x+26*z,y,x+26*z,l,u-26*z,l,u-26*z,v,u,v]
+            if i>=len(self.d['relations']):
+                focus=self.sel in [('node',a),('node',b)]
+                lane=(32+9*(i%6))*z
+                gap=u-x+w
+                if abs(gap)<w:
+                    pts=[x,y,x+lane,y,x+lane,v,u+w,v]
+                else:
+                    direction=1 if gap>0 else -1
+                    left,right=(x,u) if gap>0 else (x-w,u+w)
+                    start=left+direction*lane
+                    end=right-direction*(105*z-lane)
+                    if abs(gap)<2*w:
+                        pts=[left,y,start,y,start,v,right,v]
+                    else:
+                        row_y=y+(1 if v>=y else -1)*(H/2+15+7*(i%5))*z
+                        pts=[left,y,start,y,start,row_y,end,row_y,end,v,right,v]
+                c.create_line(*pts,width=2 if focus else 1.5,fill=(TEAL if a==selected else '#5372be') if focus else '#92a8bf',
+                              dash=(6,3),arrow='last',arrowshape=(9,11,4))
+                continue
             line=c.create_line(*pts,width=2,fill=col,arrow='last',arrowshape=(10,12,5))
             text=c.create_text(m,l,text=r[:16],font=font(13*z,True),fill=col)
             left,top,right,bottom=c.bbox(text)
             back=c.create_rectangle(left-5,top-3,right+5,bottom+3,fill=WHITE,outline=LINE)
             c.tag_raise(text)
             for part in (line,text,back):self.edges[part]=i
+        modules={title:self.d['code_map']['files'][path] for path,title in code_map.mapped(self.d).items()} if architecture else {}
         for k,(_,_,fields,rules) in self.d['entities'].items():
             x,y=self.pos(k)
             if x+w<-15 or y+h<0 or x>c.winfo_width()+15 or y>c.winfo_height():continue
@@ -640,9 +783,14 @@ class Studio:
             def txt(a,b,t,f,size,bold=False):
                 c.create_text(x+a*z,y+b*z,text=t,anchor='w',font=font(size*z,bold),fill=f)
             badges=(['START'] if start else [])+([tr('等全部')] if incoming[k]>1 else [])+([tr('平行 ')+str(outgoing[k])] if outgoing[k]>1 else [])
+            if architecture:
+                badges=['架構索引' if start else '已移除' if modules.get(k,{}).get('missing') else self.d.get('node_dirs',{}).get(k,'模組')]
             txt(16,21,'  /  '.join(badges) or 'ENTITY',color,12,True)
             txt(16,49,k[:15],WHITE if start else INK,17,True)
             desc=self.d['project'] if start else description(self.d,k).strip() or tr('點選編輯敘述')
+            if k in modules:
+                info=modules[k]
+                desc=f"{len(info['symbols'])} 介面 · {len(info['refs'])} 引用"
             snippet=re.sub(r'^#{1,6}\s+','',desc.splitlines()[0])
             txt(16,80,snippet[:12],color if start else MUTED,13)
             cy=y+h/2
@@ -855,10 +1003,12 @@ class Studio:
         choice=msg.askyesnocancel('AIL Studio',tr('要先儲存目前專案嗎？'))
         return choice is False or (choice is True and self.save())
 
-    def change(self,d,path=None):
-        if not self.leave():return
+    def change(self,d,path=None,revision=None,*,confirmed=False):
+        if not confirmed and not self.leave():return
         md_ids(d)
         self.path=path
+        self.disk_revision=revision if revision is not None else (live.current(path) if path else None)
+        self.reload_btn.config(text=tr('同步'))
         self.d=d
         self.saved=deepcopy(d) if path else None
         self.history.clear()
@@ -866,6 +1016,33 @@ class Studio:
         self.sel=('node',d['start']) if d.get('start') else None
         self.refresh()
         self.fit()
+
+    def import_source(self,refresh=False):
+        try:
+            self.apply()
+            if refresh:
+                if (not self.path or self.d!=self.saved) and not self.save():return
+                target=Path(self.path)
+            else:
+                if not self.leave():return
+                root=fd.askdirectory(mustexist=True,title=tr('選擇程式專案目錄'))
+                if not root:return
+                target=fd.asksaveasfilename(initialfile=Path(root).name+'-architecture.ail',
+                    defaultextension='.ail',filetypes=[('AIL','*.ail')])
+                if not target:return
+                target=Path(target)
+            if refresh:
+                root=self.source_roots.get(str(target))
+                if not root:
+                    root=fd.askdirectory(mustexist=True,title=tr('選擇程式專案目錄')+' · '+self.d['code_map']['root'])
+                if not root:return
+            d,report=code_map.import_code(root,target,self.disk_revision if refresh else None)
+            self.source_roots[str(target)]=root
+            if refresh:self.sync_external()
+            else:
+                self.change(d,str(target),report['revision'],confirmed=True)
+            self.tip.config(text=f"模組 {report['modules']} · 引用 {report['imports']} · 解析 {len(report['analyzed'])} · 移除 {len(report['removed'])} · 文件更新 {report['pages_updated']}")
+        except Exception as ex:msg.showerror(tr('無法開啟'),str(ex))
 
     def directory_menu(self):
         def choose(mode):
@@ -876,6 +1053,8 @@ class Studio:
         btn=self.directory_button
         if hasattr(btn,'popup'):btn.popup.destroy()
         menu=btn.popup=tk.Menu(btn,tearoff=False)
+        menu.add_command(label=tr('匯入既有程式專案'),command=self.import_source)
+        menu.add_separator()
         menu.add_command(label=tr('依目錄分類'),command=lambda:choose(False))
         menu.add_command(label=tr('依副檔名分類'),command=lambda:choose(True))
         menu.tk_popup(btn.winfo_rootx(),btn.winfo_rooty()+btn.winfo_height())
@@ -887,7 +1066,9 @@ class Studio:
                 if name is not None:self.change(project(name))
             else:
                 p=fd.askopenfilename(filetypes=[('AIL','*.ail')])
-                if p:self.change(validate(json.loads(Path(p).read_text(encoding='utf8'))),p)
+                if p:
+                    raw=Path(p).read_bytes()
+                    self.change(validate(json.loads(raw)),p,live.revision(raw))
         except Exception as ex:msg.showerror(tr('無法開啟'),str(ex))
 
     def export_menu(self):
@@ -905,7 +1086,8 @@ class Studio:
                 if not msg.askokcancel('AIL Studio',tr('分檔前需儲存專案。文件會放在專案旁的 .spec 資料夾。')):return
                 if not self.save():return
             base=folder(self.path)
-            names,count=export_pages(self.d,base)
+            with live.writing(self.path,self.disk_revision):
+                names,count=export_pages(self.d,base)
             self.tip.config(text=tr('已更新文件數：')+str(count)+'   ·   '+str(base))
             if focus and self.sel and self.sel[0]=='node':
                 self.note_editor(base/names[self.sel[1]])
@@ -954,10 +1136,18 @@ class Studio:
         else:
             label(header,title,22,INK,True,side='left').config(wraplength=520)
             key=self.sel[1]
-            incoming=[a for a,_,b in self.d['relations'] if b==key]
-            outgoing=[b for a,_,b in self.d['relations'] if a==key]
-            context=tr('上游')+'  '+('、'.join(incoming) or '—')+'     →     '+tr('下游')+'  '+('、'.join(outgoing) or '—')
+            connections=self.d['relations']+(code_map.edges(self.d) if 'code_map' in self.d else [])
+            incoming=[a for a,_,b in connections if b==key]
+            outgoing=[b for a,_,b in connections if a==key]
+            facts=code_map.node_facts(self.d,key)
+            context=tr('被引用' if facts else '上游')+'  '+('、'.join(incoming) or '—')+'     →     '+tr('引用' if facts else '下游')+'  '+('、'.join(outgoing) or '—')
             label(page,context,13,TEAL,anchor='w',padx=20,pady=5).config(wraplength=530,justify='left')
+            if facts:
+                generated=Reader(page,compact=True)
+                generated.pack(fill='both',expand=True,padx=12)
+                generated.text.configure(height=7)
+                generated.render(facts)
+                label(page,tr('人工說明'),15,TEAL,True,padx=26,pady=4,anchor='w')
         editor=BlockEditor(page,initial,changed=count)
         editor.pack(fill='both',expand=True,padx=10,pady=(4,12))
         value=editor.value
@@ -969,7 +1159,7 @@ class Studio:
             button(top,text,cmd)
         def zoom(n):
             editor.zoom(n)
-            if path:generated.zoom(n)
+            if path or facts:generated.zoom(n)
         for text,n in [('A＋',2),('A－',-2)]:
             button(top,text,lambda n=n:zoom(n),WHITE,TEAL,'right')
         if path:
@@ -1006,12 +1196,18 @@ class Studio:
             if agent and (Path(p).suffix.lower()!='.md' or p==self.path):raise ValueError(tr('請選擇 .md 檔案'))
             if agent and Path(p).exists() and Path(p).read_bytes()[:32].lstrip(b'\xef\xbb\xbf').startswith(b'<!-- AIL:generated'):
                 raise ValueError(tr('請另選單檔輸出位置'))
-            data=full_md(self.d,self.path) if agent else json.dumps(validate(self.d),ensure_ascii=False,indent=2)
-            if not agent and self.d.get('folders'):ensure_dirs(self.d,folder(p))
-            Path(p).write_text(data,encoding='utf8')
-            if not agent:
+            if agent:
+                Path(p).write_text(full_md(self.d,self.path),encoding='utf8')
+            else:
+                validate(self.d)
+                same=self.path and Path(p).resolve()==Path(self.path).resolve()
+                expected=self.disk_revision if same else live.current(p)
+                with live.writing(p,expected):
+                    if self.d.get('folders'):ensure_dirs(self.d,folder(p))
+                    self.disk_revision=live.write_canvas(p,self.d,expected)
                 self.saved=deepcopy(self.d)
                 self.path=p
+                self.reload_btn.config(text=tr('同步'))
             self.tip.config(text=tr('已儲存   ')+p)
             self.draw()
             return True

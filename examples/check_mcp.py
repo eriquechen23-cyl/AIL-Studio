@@ -8,6 +8,55 @@ import os
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from studio import Studio, tk, unpack_md
+
+
+async def check_live(client,canvas):
+    async def call(name,**args):
+        reply=await client.call_tool(name,args)
+        assert not reply.isError,reply.content
+        return json.loads(reply.content[0].text)
+    path=str(canvas)
+    assert canvas in map(Path,(await call('list_ail'))['canvases'])
+    info=await call('read_ail',canvas=path)
+    root=tk.Tk()
+    try:
+        app=Studio(root)
+        app.change(info['document'],path)
+        app.sel=('node','庫存服務')
+        app.refresh()
+        root.update()
+        ident=app.d['file_ids']['庫存服務']
+        old=canvas.with_suffix('.spec')/'開發/後端'/(ident+'.md')
+        with old.open('a',encoding='utf8') as out:out.write('保留筆記')
+        args=dict(canvas=path,expected_revision=info['revision'],changes=[
+            dict(action='edit',title='庫存服務',rename='庫存 API',folder='後端',description='## 查詢庫存'),
+            dict(action='add',title='稽核',after=['庫存 API']),
+            dict(action='edit',title='整合驗收',after=['稽核','商品清單'])])
+        await call('update_ail',preview=True,**args)
+        assert old.is_file() and '稽核' not in canvas.read_text(encoding='utf8')
+        result=await call('update_ail',**args)
+        assert (await client.call_tool('update_ail',args)).isError
+        await asyncio.sleep(.8)
+        root.update()
+        assert app.sel==('node','庫存 API') and app.blocks.value()=='## 查詢庫存'
+        assert app.tree.parent(ident)=='f後端' and '稽核' in app.d['entities']
+        assert unpack_md(canvas.with_suffix('.spec')/'後端'/(ident+'.md'))[1]=='保留筆記'
+        app.blocks.text.insert('end','本機草稿')
+        args.update(expected_revision=result['revision'],changes=[dict(action='edit',title='庫存 API',description='外部變更')])
+        await call('update_ail',**args)
+        await asyncio.sleep(.8)
+        root.update()
+        assert app.blocks.value().endswith('本機草稿') and app.local_changes()
+        from unittest.mock import patch
+        with patch('studio.msg.showerror') as error:
+            assert not app.save() and error.called
+        with patch('studio.msg.askyesno',return_value=True):
+            app.reload_external()
+        assert app.blocks.value()=='外部變更'
+        print('Live sync, stable IDs, notes, stale revisions and conflict handling OK')
+    finally:root.destroy()
 
 
 async def main(root):
@@ -19,10 +68,34 @@ async def main(root):
         env = {'PATH': str(Path(os.environ['SystemRoot'])/'System32')}
     else:
         cmd, args, env = sys.executable, [str(here.parent/'studio.py'),'--mcp'], None
-    params = StdioServerParameters(command=cmd, args=args+['--projects',str(root)],env=env,cwd=str(root.parent))
+    shared=root.parent/'額外分享.ail'
+    private=root.parent/'未分享.ail'
+    for p in [shared,private]:
+        p.write_bytes((here/'industry.ail').read_bytes())
+    src=root.parent/'source'
+    src.mkdir()
+    module=src/'service.py'
+    module.write_text('def serve():pass')
+    params = StdioServerParameters(command=cmd, args=args+['--projects',str(root),'--canvas',str(shared),'--source',str(src)],env=env,cwd=str(root.parent))
     async with stdio_client(params) as pipes:
         async with ClientSession(*pipes) as client:
             await client.initialize()
+            assert (await client.call_tool('read_ail',dict(canvas=str(private)))).isError
+            assert not (await client.call_tool('read_ail',dict(canvas=str(shared)))).isError
+            async def run_tool(name,**kw):
+                reply=await client.call_tool(name,kw)
+                assert not reply.isError,reply.content
+                return json.loads(reply.content[0].text)
+            assert (await run_tool('import_code_project',project='map'))['preview']
+            first=await run_tool('import_code_project',project='map',preview=False)
+            edit=await run_tool('update_ail',canvas=first['canvas'],expected_revision=first['revision'],
+                                changes=[dict(action='edit',title='service.py',insight='API',description='保留文字')])
+            module.write_text('def updated():pass')
+            refreshed=await run_tool('import_code_project',project='map',expected_revision=edit['revision'],preview=False)
+            assert refreshed['analyzed']==['service.py']
+            doc=(await run_tool('read_ail',canvas=first['canvas']))['document']
+            assert doc['entities']['service.py'][2]=='保留文字'
+            assert doc['code_map']['files']['service.py']['agent']['text']=='API'
             assert 'plan_ail' in [tool.name for tool in (await client.list_tools()).tools]
             for create in (False, True):
                 result = await client.call_tool('plan_ail', dict(plan, create=create))
@@ -35,6 +108,7 @@ async def main(root):
             assert json.loads(canvas.read_text(encoding='utf8'))['project'] == plan['project']
             assert (canvas.with_suffix('.spec')/'INDEX.md').is_file()
             assert (await client.call_tool('plan_ail', dict(plan,create=True))).isError
+            await check_live(client,canvas)
     assert canvas.is_file()
 
 

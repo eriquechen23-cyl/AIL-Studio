@@ -1,25 +1,49 @@
 # AIL Studio
 
-**用流程圖描述系統相依關係，直接在節點撰寫架構規格。** 匯出 Markdown，讓 Codex、Claude 或 Gemini 依照前置條件實作。
+**把現有程式碼轉成可編輯的架構圖與技術文件。** 程式變更後，按一次「更新程式架構」即可重新分析異動檔案，保留節點位置、分類和人工筆記。
 
-**[下載 Windows x64 EXE · v0.10.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.10.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.10.0-alpha.1)
+**[下載 Windows x64 EXE · v0.12.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.12.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.12.0-alpha.1)
 
 [下載 main 原始碼](https://github.com/eriquechen23-cyl/AIL-Studio/archive/refs/heads/main.zip) · [專案導覽](AIL-Studio.ail) · [分檔文件](AIL-Studio.spec/INDEX.md) · [English](#english) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
+
+![匯入 AIL Studio 原始碼，新增函式後增量更新一份文件並保留人工筆記](docs/import.gif)
+
+示範使用 AIL Studio 自己的 15 個 Python 模組。錄製腳本在暫存副本的 language.py 新增 supported_locales()，重新解析 **1 個模組**、更新 **1 份文件**，並檢查人工筆記仍在。再按一次更新，寫入 **0 份文件**。畫面取自 Windows 編輯器，檔案選擇由腳本代入，頂端說明和程式碼片段是示範字幕。
+
+## 快速開始
+
+1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.12.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。
+2. 選 **匯入目錄 → 匯入既有程式專案**，指定原始碼資料夾，另存為新的 .ail。想重現上圖可解壓縮本頁的原始碼，選擇含 studio.py 的目錄。
+3. 點選模組查看直接引用關係。按「展開」閱讀介面與行號，在「人工說明」補充設計理由，再套用並儲存。
+4. 修改原始碼後按 **更新程式架構**。底部會列出解析、移除和文件更新數。開啟同名 .spec 資料夾的 INDEX.md 查看圖和文件連結。
+
+**同一個 EXE 內建桌面編輯器和 MCP Server，兩者都免安裝 Python。** 想讓 AI 建立架構，請按工具列的「MCP」，依下方步驟連接。
+
+## 匯入與增量更新
+
+- 虛線從引用端指向被引用的模組，允許雙向引用。實線保留給人工連線。選取節點查看掃描結果，在下方直接寫設計說明。
+- 在同名 .spec/INDEX.md 查看 Mermaid 架構圖和分檔索引。「節點文件」可補充人工筆記。「匯出 Markdown → 單檔」可取得完整文件。
+- 程式變更後按「更新程式架構」。重新開啟畫布後第一次更新需再選來源。逐檔比對 SHA-256，重新解析異動檔案、重算引用、只寫內容有變的頁面。保留標題、位置、分類、人工關係、敘述與補充。來源消失時保留舊節點。手改受保護的 Markdown 自動區會中止匯出。
+- Python 使用 AST 掃描類別、函式、方法和 import。JS/TS 使用文字比對常見的相對引用與匯出。動態載入、別名與執行期呼叫可能未涵蓋。每次最多 400 個檔案，每檔 2 MB。略過隱藏目錄、虛擬環境、建置產物、連結與 .spec。
+
+在 MCP 設定選「允許 AI 分析指定原始碼目錄」，或在啟動參數加入 `--source` 及目錄絕對路徑。請只指定願意讓 AI 讀取的專案。用戶端重新連線後可請 Agent 執行：
+
+> 用 import_code_project 匯入程式，專案名稱取為 AIL-Architecture。若已存在就先讀取 revision，預覽並增量更新。對異動模組檢查原始碼，用 insight 補充設計責任及測試重點，保留人工敘述和筆記。
+
+本機掃描不會執行來源程式或自動呼叫模型。Agent 解讀獨立儲存，來源變更時舊解讀標記為待複核。也可以在命令列執行：
+
+```powershell
+python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --preview
+python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail
+python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --refresh
+```
+
+## 閱讀與編輯
 
 ![在訂單平台選取保留庫存節點，直接編寫介面契約、調整驗收項目順序並勾選完成](docs/blocks.gif)
 
 這段 GIF 錄自 Windows 版 Studio。範例中的「保留庫存」和「計算運費」可以同時開始，「建立訂單」會等兩者完成。勾選項目用於記錄審查進度，不會執行測試。
 
-## 快速開始
-
-1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.10.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。
-2. 從左下角開啟內建範例，選取節點後直接在右側撰寫規格。若要查看完整專案導覽，請下載並解壓縮上方原始碼，再開啟其中的 **AIL-Studio.ail**。
-3. 按「展開」查看上下游。在行首輸入 **/**，插入「元件規格」、「介面契約」、「架構決策 ADR」或「驗收條件」。
-4. 套用變更並儲存畫布。按「平行預演」檢查相依順序，再從「匯出 Markdown」選擇單檔或分檔。
-
-**同一個 EXE 內建桌面編輯器和 MCP Server，兩者都免安裝 Python。** 想讓 AI 建立架構，請按工具列的「MCP」，依下方步驟連接。
-
-## 閱讀與編輯
 
 選取一般節點，直接在右側排版好的敘述輸入。「展開」可查看上下游、調整字級，並繼續編輯。
 
@@ -35,7 +59,7 @@
 1. 將 **AIL-Studio.exe** 放到固定位置，例如 <code>C:/Tools/AIL-Studio.exe</code>。雙擊開啟，在上方按「MCP」。
 2. Codex 使用者按「複製 Codex 設定」，加入使用者設定檔 <code>~/.codex/config.toml</code>，保留既有設定。已有同名區段時更新該段即可。[Codex MCP 設定說明](https://developers.openai.com/codex/mcp/)
 3. 支援 mcpServers 格式的其他用戶端可按「複製 JSON」，把 ail-studio 項目合併到原有設定。若用戶端提供表單，命令填 EXE 的絕對路徑，參數填 <code>--mcp</code>。
-4. 重新連線或重啟 AI 用戶端，確認出現 <code>plan_ail</code> 工具。用戶端會自動啟動獨立的背景程序，可關閉編輯器。若移動 EXE，請重新複製設定。
+4. 重新連線或重啟 AI 用戶端，確認出現下列五項工具。用戶端會自動啟動獨立的背景程序，可關閉編輯器。若移動 EXE，請重新複製設定。
 
 可直接對 AI 說：
 
@@ -43,7 +67,15 @@
 
 預設只預覽，create=true 才會建立專案。Windows 打包版輸出到 <code>%USERPROFILE%/AIL-Studio/projects/專案名/</code>，包含 .ail 和 .spec 文件。可在用戶端參數中指定其他目錄，例如 <code>["--mcp", "--projects", "D:/AIL Projects"]</code>。
 
-工具能建立新畫布、分類目錄及 Markdown 文件，會拒絕覆寫同名專案。用 Studio 的「開啟」選取回傳的 .ail 檔。此版本不會即時控制已開啟的視窗或修改既有畫布。
+| MCP 工具 | 用途 |
+| --- | --- |
+| plan_ail | 預覽或建立新流程，拒絕覆蓋同名目錄 |
+| import_code_project | 匯入指定原始碼或依版本更新既有架構圖，預設只預覽 |
+| list_ail | 列出共用範圍內的畫布 |
+| read_ail | 讀取已儲存內容與 revision |
+| update_ail | 以 expected_revision 核對版本後，批次修改節點、連線、分類和 Agent 解讀 |
+
+若畫布在專案目錄以外，開啟檔案後，在 MCP 設定勾選「另允許 AI 讀寫目前畫布」，重新複製設定並連線。編輯器每 650 毫秒檢查已開啟的 .ail。若有本機草稿，會暫停同步並顯示「同步衝突」。可另存副本或確認放棄本機修改後載入新版。原始碼的重新掃描需按「更新程式架構」或呼叫 import_code_project。
 
 ### 從原始碼執行（開發者選用）
 
@@ -152,11 +184,14 @@ python ail_agent.py examples/agent-plan.json --create
 
 ## English
 
+**Import a codebase and keep its documentation up to date.** Choose **Import folder → Import code project**, select a Python or JS/TS source directory and save a new .ail file. Open the sibling .spec/INDEX.md for a Mermaid diagram and module pages. After changing code, click **Refresh code map**. The scanner compares file hashes, recomputes references and writes changed pages only. Keep handwritten notes in the editable sections. [Watch the incremental update](docs/import.gif).
+
+
 **AIL Studio is an offline desktop editor for planning software with coding agents.** Give each task a title and a description, then draw its dependencies. Export the graph as a Markdown file for Codex, Claude or Gemini.
 
 Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
 
-1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.10.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes a stdio MCP server. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
+1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.12.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes a stdio MCP server. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
 2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
 3. Choose **Export Markdown → Single file** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
 
@@ -278,7 +313,7 @@ Use **English** or **繁體中文** in the top toolbar. The app remembers your s
 
 從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
 
-在 Windows 錄製首頁 GIF 時，先安裝 Pillow 11.2 以上版本，再執行 <code>python record_blocks.py</code>。只擷取 Studio 的示範視窗。
+在 Windows 錄製首頁 GIF 時，先安裝 Pillow 11.2 以上版本及 Git，再於儲存庫根目錄執行 <code>python record_import.py</code>。區塊編輯示範使用 <code>python record_blocks.py</code>。
 
 ## Windows 發布
 
@@ -289,7 +324,7 @@ Use **English** or **繁體中文** in the top toolbar. The app remembers your s
 ```powershell
 py -3 -m unittest
 py -3 -m pip install pyinstaller==6.14.2 mcp==1.30.0
-py -3 -m PyInstaller --specpath build --onefile --console --hide-console hide-early --copy-metadata mcp --name AIL-Studio studio.py
+py -3 -m PyInstaller --specpath build --onefile --console --hide-console hide-early --copy-metadata mcp --icon "$PWD/assets/ail.ico" --add-data "$PWD/assets/ail.png:assets" --name AIL-Studio studio.py
 py -3 -X utf8 examples/check_mcp.py dist/AIL-Studio.exe
 ```
 

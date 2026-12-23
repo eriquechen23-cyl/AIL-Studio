@@ -4,6 +4,23 @@ from pathlib import Path
 active='zh-TW'
 settings=Path.home()/'.ail-studio'/'language.json'
 EN={
+    "取消原始碼目錄": "Remove source directory",
+    "允許 AI 分析指定原始碼目錄": "Allow AI to analyze a source directory",
+    "選擇程式專案目錄": "Choose source directory",
+    "匯入既有程式專案": "Import code project",
+    "更新程式架構": "Refresh code map",
+    "虛線指向被引用的模組\n實線為人工關係": "Dashed: imports\nSolid: manual links",
+    "同步": "Sync",
+    "同步衝突": "Conflict",
+    "同步暫停": "Sync paused",
+    "另允許 AI 讀寫目前畫布": "Also allow AI to read and edit this canvas",
+    "請先開啟或儲存畫布": "Open or save a canvas first",
+    "畫布已是最新版本": "Canvas is up to date",
+    "外部版本已更新。請另存本機副本，或按「同步衝突」載入新版。": "External update. Save a copy or click Conflict to load the new version.",
+    "捨棄尚未儲存的本機修改，載入磁碟版本？": "Discard unsaved changes and load the version on disk?",
+    "已同步外部變更": "External changes loaded",
+    "讓 AI 讀寫 AIL 專案": "Read and edit AIL projects with AI",
+    "複製設定到 AI 用戶端並重新連線。預設可讀寫專案目錄。": "Copy the config to your AI client and reconnect. The projects directory is shared by default.",
     "讓 AI 建立 AIL 專案": "Create AIL projects with AI",
     "將設定加入 AI 用戶端，重新連線後使用 plan_ail。": "Add this configuration to your AI client and reconnect to use plan_ail.",
     "複製 JSON": "Copy JSON",

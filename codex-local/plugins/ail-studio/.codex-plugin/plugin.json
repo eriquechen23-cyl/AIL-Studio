@@ -1,0 +1,16 @@
+{
+  "name": "ail-studio",
+  "version": "0.12.0-alpha.1",
+  "description": "以本機 ail-studio MCP 規劃、讀取和修改架構畫布。",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "AIL Studio",
+    "logo": "./assets/logo.png",
+    "composerIcon": "./assets/composer.png",
+    "brandColor": "#087B70",
+    "shortDescription": "建立、檢視與更新 AIL 架構畫布",
+    "longDescription": "搭配已設定的 ail-studio MCP 使用，管理資料夾、架構規格與節點相依關係。",
+    "category": "Productivity",
+    "defaultPrompt": ["列出可以讀取的 AIL 畫布，摘要每份專案的主要節點。"]
+  }
+}
