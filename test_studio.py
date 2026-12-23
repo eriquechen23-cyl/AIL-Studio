@@ -11,3 +11,18 @@ class Tests(unittest.TestCase):
     def test_missing_target(self):
         del self.doc['entities']['B']
         with self.assertRaises(ValueError):validate(self.doc)
+
+    def test_project(self):
+        from studio import project
+        doc=project(' 派車 ')
+        self.assertEqual(list(doc['entities']),['START'])
+        doc['entities']['Truck']=[400,80,'','']
+        doc['relations'].append(['START','read','Truck'])
+        self.assertIn('START → read → Truck',brief(json.loads(json.dumps(doc))))
+        self.assertEqual(doc['project'],'派車')
+        doc['relations'][0].reverse()
+        with self.assertRaises(ValueError):validate(doc)
+        doc['relations'].clear()
+        del doc['entities']['START']
+        with self.assertRaises(ValueError):validate(doc)
+        with self.assertRaises(ValueError):project(' ')
