@@ -368,6 +368,7 @@ class Studio:
         self.directory_button=button(head,tr('匯入目錄 ▾'),self.directory_menu)
         button(head,tr('儲存'),self.save)
         button(head,tr('另存'),lambda:self.save(True))
+        button(head,'MCP',self.mcp_settings,BG,TEAL)
         self.export_btn=button(head,tr('匯出 Markdown ▾'),self.export_menu,TEAL,WHITE,side='right',padx=16)
         button(head,'English' if language.active=='zh-TW' else '繁體中文',self.switch_language,BG,TEAL,side='right')
         self.caption=label(head,'',14,MUTED,True,side='right')
@@ -426,6 +427,34 @@ class Studio:
         self.c.bind('<Control-y>',lambda e:self.undo(True))
         r.protocol('WM_DELETE_WINDOW',lambda:r.destroy() if self.leave() else None)
         self.refresh()
+
+    def mcp_settings(self):
+        win=tk.Toplevel(self.r,bg=WHITE)
+        win.title('AIL Studio · MCP')
+        win.transient(self.r)
+        executable=Path(sys.executable).as_posix()
+        args=['--mcp'] if getattr(sys,'frozen',False) else [Path(__file__).with_name('ail_mcp.py').resolve().as_posix()]
+        config={'command':executable,'args':args}
+        data=json.dumps({'mcpServers':{'ail-studio':config}},ensure_ascii=False,indent=2)
+        toml='[mcp_servers.ail-studio]\ncommand = '+json.dumps(executable,ensure_ascii=False)+'\nargs = '+json.dumps(args,ensure_ascii=False)+'\nstartup_timeout_sec = 30'
+        label(win,tr('讓 AI 建立 AIL 專案'),19,INK,True,padx=20,pady=16,anchor='w')
+        label(win,tr('將設定加入 AI 用戶端，重新連線後使用 plan_ail。'),14,MUTED,padx=20,anchor='w')
+        box=tk.Text(win,height=10,width=64,wrap='char',font=('Consolas',-15),bg=BG,fg=INK,relief='flat',padx=10,pady=10)
+        box.pack(fill='both',expand=True,padx=20,pady=12)
+        box.insert('1.0',data)
+        box.config(state='disabled')
+        bar=row(win,fill='x',padx=20,pady=12)
+        status=label(bar,'',13,TEAL,side='right')
+        def copy(value):
+            box.config(state='normal')
+            box.delete('1.0','end')
+            box.insert('1.0',value)
+            box.config(state='disabled')
+            win.clipboard_clear()
+            win.clipboard_append(value)
+            status.config(text=tr('已複製'))
+        button(bar,tr('複製 JSON'),lambda:copy(data),TEAL,WHITE)
+        button(bar,tr('複製 Codex 設定'),lambda:copy(toml),BG,TEAL,padx=6)
 
     def preview(self):
         self.apply()
@@ -990,12 +1019,24 @@ class Studio:
         return False
 
 if __name__=='__main__':
+    if sys.argv[1:2]==['--mcp']:
+        from ail_mcp import run
+        run(sys.argv[2:])
+        sys.exit(0)
     if '--smoke-test' not in sys.argv:language.load()
     root=tk.Tk()
     app=Studio(root)
     if '--smoke-test' in sys.argv:
         root.update()
         assert app.c.find_all() and app.sel==('node','START')
+        app.mcp_settings()
+        root.update()
+        settings=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel))
+        box=next(w for w in settings.winfo_children() if isinstance(w,tk.Text))
+        config=json.loads(box.get('1.0','end-1c'))['mcpServers']['ail-studio']
+        assert Path(config['command'])==Path(sys.executable)
+        if getattr(sys,'frozen',False):assert config['args']==['--mcp']
+        settings.destroy()
         click=SimpleNamespace(x_root=app.c.winfo_rootx()-30,y_root=app.c.winfo_rooty()+10)
         app.create('Entity',click)
         app.create('Entity',click)

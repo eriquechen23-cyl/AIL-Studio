@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 
 from studio import check_folders, dependencies, ensure_dirs, export_pages, folder, md_ids, project
 
-ROOT = Path(__file__).resolve().parent / 'projects'
+ROOT = (Path.home() / 'AIL-Studio' / 'projects' if getattr(sys, 'frozen', False)
+        else Path(__file__).resolve().parent / 'projects')
 
 
 def build(plan):

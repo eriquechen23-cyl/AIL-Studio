@@ -4,6 +4,10 @@ from pathlib import Path
 active='zh-TW'
 settings=Path.home()/'.ail-studio'/'language.json'
 EN={
+    "讓 AI 建立 AIL 專案": "Create AIL projects with AI",
+    "將設定加入 AI 用戶端，重新連線後使用 plan_ail。": "Add this configuration to your AI client and reconnect to use plan_ail.",
+    "複製 JSON": "Copy JSON",
+    "複製 Codex 設定": "Copy Codex config",
     "輸入 /": "Insert /",
     "＋ 區塊": "+ Block",
     "展開": "Expand",

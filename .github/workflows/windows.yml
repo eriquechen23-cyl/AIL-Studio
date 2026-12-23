@@ -15,8 +15,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest
-      - run: python -m pip install pyinstaller==6.14.2
-      - run: python -m PyInstaller --specpath build --onefile --windowed --name AIL-Studio studio.py
+      - run: python -m pip install pyinstaller==6.14.2 mcp==1.30.0
+      - run: python -m PyInstaller --specpath build --onefile --console --hide-console hide-early --copy-metadata mcp --name AIL-Studio studio.py
+      - name: Test packaged MCP handshake and project creation
+        run: python -X utf8 examples/check_mcp.py dist/AIL-Studio.exe
       - name: Check packaged canvas and parallel preview
         run: |
           $p = Start-Process dist/AIL-Studio.exe -ArgumentList "--smoke-test" -PassThru
@@ -29,13 +31,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/AIL-Studio.exe --generate-notes --draft
-      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.9.0 alpha 1'
+      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.10.0 alpha 1'
         env:
           GH_TOKEN: ${{ github.token }}
         name: Publish Windows x64 preview
         run: |
           $hash = (Get-FileHash dist/AIL-Studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Built SHA256 $hash"
-          gh release create v0.9.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.9.0 alpha 1 · Architecture blocks" --notes "Windows x64 · 未簽章預覽版，下載 AIL-Studio.exe 即可使用，無需安裝 Python。支援直接編輯區塊、架構範本、資料夾與分檔 Markdown。MCP 伺服器需另用原始碼啟動。SHA256 $hash"
+          gh release create v0.10.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.10.0 alpha 1 · Built-in MCP server" --notes "Windows x64 · 未簽章預覽版。雙擊 AIL-Studio.exe 開啟編輯器，按 MCP 複製設定。AI 用戶端以 --mcp 啟動同一個 EXE，使用 plan_ail 預覽或建立新專案。兩種模式皆免安裝 Python。SHA256 $hash"
     permissions:
       contents: write
