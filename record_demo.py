@@ -11,10 +11,6 @@ root = tk.Tk()
 root.geometry("1260x800+0+0")
 app = studio.Studio(root)
 root.update()
-app.change(studio.project("派車管理"))
-app.ox, app.oy, app.z = 0, 20, .72
-app.d['entities']['START'][:2] = [50, 315]
-app.draw()
 tmp = TemporaryDirectory()
 args = []
 
@@ -50,24 +46,31 @@ def wire(a,b,name):
     app.apply()
     capture(55)
 
-capture(65)
-add("Truck",396,115,"從 PostgreSQL 讀取可用貨車")
-add("Driver",396,515,"查詢可派遣的司機")
-add("DispatchOrder",745,315,"兩份資料都備妥後，建立派車單。")
-wire("START","Truck","查車")
-wire("START","Driver","查人")
-wire("Truck","DispatchOrder","貨車")
-wire("Driver","DispatchOrder","司機")
-app.press(point('DispatchOrder'))
-app.cancel()
-capture(130)
-app.preview()
-win=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel))
-win.geometry('570x380+660+148')
-for ms,delay in ((150,80),(750,80),(900,230)):
-    root.after(ms,root.quit)
-    root.mainloop()
-    capture(delay)
+Path('docs').mkdir(exist_ok=True)
+for make,name in [(studio.reading,'reading'),(studio.demo,'picnic')]:
+    d=make()
+    app.saved=app.d.copy()
+    app.change(studio.project(d['project']))
+    app.d['summary']=d['summary']
+    app.d['entities']['START'][:2]=d['entities']['START'][:2]
+    app.refresh()
+    app.ox,app.oy,app.z=0,110,.76
+    app.draw()
+    args.clear()
+    capture(155)
+    for k,(x,y,desc,_) in d['entities'].items():
+        if k!='START':add(k,x,y,desc)
+    for a,r,b in d['relations']:wire(a,b,r)
+    app.press(point(b))
+    app.cancel()
+    capture(150)
+    app.preview()
+    win=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel))
+    win.geometry('570x380+660+148')
+    for ms,delay in ((150,80),(750,80),(900,210)):
+        root.after(ms,root.quit)
+        root.mainloop()
+        capture(delay)
+    win.destroy()
+    run(["convert",*args,"-loop","0","-layers","Optimize",f"docs/{name}.gif"],check=True)
 root.destroy()
-Path("docs").mkdir(exist_ok=True)
-run(["convert",*args,"-loop","0","-layers","Optimize","docs/dispatch.gif"],check=True)
