@@ -4,13 +4,13 @@
 
 Draw a workflow. Export a Markdown spec that tells your coding agent what can run in parallel and what has to wait.
 
-[下載 Windows x64 預覽版](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe) · [English](#english) · [看範例規格](examples/industry.md) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
+[下載 Windows x64 預覽版](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe) · [English](#english) · [看範例規格](examples/industry.md) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
 
 你請 AI「抓取台股行情和產業分類，合併成一份報表」。這句話說明了要做什麼，但 AI 還得決定，抓行情時要不要等產業資料先回來。
 
 在 **AIL Studio**，從 START 拉出兩條線，分別接到「取得行情」和「取得產業」，再讓它們匯入「合併報表」。兩個請求可以同時發出，報表則要等兩份資料都到齊。
 
-按下「匯出 Agent 文件」，這個決定就會寫進 Markdown。你可以把同一份規格交給 **Codex、Claude 或 Gemini** 實作。
+按下「匯出 Markdown ▾」，這個決定就會寫進 Markdown。你可以把同一份規格交給 **Codex、Claude 或 Gemini** 實作。
 
 ![從建立兩條平行分支、匯出 Markdown，到模擬交給 Codex 製作產業報表](docs/industry.gif)
 
@@ -31,11 +31,38 @@ Draw a workflow. Export a Markdown spec that tells your coding agent what can ru
 - **交付前先預演。** 觀察分支何時開始、何時匯合。循環依賴或從 START 到不了的節點，會在預演與匯出時提示。
 - **保留兩份檔案。** `.ail` 保存可編輯的畫布，`.md` 則方便交給 Agent、同事審閱或放進 Git 追蹤。
 
+## 兩種 Markdown 匯出模式
+
+| 何時使用 | 匯出選項 | 交給 Agent |
+| --- | --- | --- |
+| 從零建立專案、上傳單一附件 | 單檔 | 完整的 `SPEC.md`，包含已儲存的節點補充 |
+| 局部改需求、團隊維護 | 分檔 | 先指定要修改的節點文件，需要時再沿連結查閱 |
+
+打開[產業報表範例](examples/industry.ail)並選「匯出 Markdown ▾ → 分檔」。第一次會要求儲存專案。例如儲存為 `industry.ail`，旁邊就會出現 `industry.spec/`。可以直接在 GitHub 試讀這些檔案：
+
+- [INDEX.md](examples/industry.spec/INDEX.md) 列出所有有效節點。
+- [START.md](examples/industry.spec/START.md) 連到平行分支 [取得行情](examples/industry.spec/node-000000000001.md) 和 [取得產業](examples/industry.spec/node-000000000002.md)。
+- [合併報表](examples/industry.spec/node-000000000003.md) 列出必須等待的兩個上游節點。
+
+### 只補充一個步驟
+
+1. 點選「取得行情」→「節點文件」，先複製路徑，再於下方補充說明並儲存。也能用文字編輯器在 `<!-- AIL:notes -->` 下方填寫。
+2. 讓 Agent 開啟含該目錄的工作區，貼上目標路徑和下方指令。只上傳一個附件時，Agent 只能讀到附件內容。
+3. 在畫布改名或修改連線後，再次匯出分檔。檔名跟著節點 ID 保持固定，未改動的文件不重寫。若自動區被手動修改，先備份並將修改移到補充區，再恢復自動區或移開衝突檔案。
+
+```text
+先只讀 examples/industry.spec/node-000000000001.md。
+請依補充說明修改行情下載與測試。只有在輸入、輸出或相依條件不清楚時，
+才沿連結開啟相關規格。保留其他分支的行為，列出修改與測試結果。
+```
+
+補充存放在節點 Markdown 中。搬移、備份或另存專案時，請一併複製同名 `.spec` 資料夾。刪除節點後舊文件會保留供取回筆記，請以最新 INDEX.md 的清單為準。切換匯出語言不會翻譯手寫內容。
+
 ## 第一次使用
 
-1. [下載 AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe)，直接執行。這是未簽章的 Windows x64 預覽版，免安裝 Python。右上角可切換繁體中文與英文。
+1. [下載 AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe)，直接執行。這是未簽章的 Windows x64 預覽版，免安裝 Python。右上角可切換繁體中文與英文。
 2. 從左下角打開「範例二｜產業報表」，按「平行預演」。試著觀察「合併報表」在哪個時間點開始。
-3. 點「匯出 Agent 文件」，另存為 `SPEC.md`，補上交付格式和驗收條件。也可以直接使用下方已補齊的範本。
+3. 點「匯出 Markdown ▾ → 單檔」，另存為 `SPEC.md`，補上交付格式和驗收條件。也可以直接使用下方已補齊的範本。
 4. 將 `SPEC.md` 放進專案資料夾，或附加到支援檔案的對話裡，貼上這段指令。
 
 ```text
@@ -67,15 +94,17 @@ Draw a workflow. Export a Markdown spec that tells your coding agent what can ru
 
 Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
 
-1. [Download the unsigned Windows x64 preview](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe) and select **English** in the toolbar. No Python installation is required.
+1. [Download the unsigned Windows x64 preview](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe) and select **English** in the toolbar. No Python installation is required.
 2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
-3. Choose **Export Markdown** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
+3. Choose **Export Markdown → Single file** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
 
 ```text
 Implement the project described in SPEC.md. Run independent tasks concurrently.
 Start each task only after all dependencies in wait_for_all succeed.
 Include runnable code, tests and a README. Report which checks passed, failed or were skipped.
 ```
+
+For focused edits, choose **Linked files**, select a node and open **Node document**. Add notes below the marker, then share the file path with your agent. Keep the sibling .spec folder with your .ail file. [Browse a linked example](examples/industry.spec/INDEX.md).
 
 The GIFs show the editor in action, followed by a simulated Codex handoff and fictional results. The downloadable example briefs are in Traditional Chinese. Opening a built-in example in English gives you an English workflow to export.
 
@@ -92,7 +121,7 @@ The GIFs show the editor followed by a simulated Codex handoff and sample output
 
 1. 打開左下角的範例，點 START 閱讀情境。逐一點選 Entity，確認標題和敘述。
 2. 按「平行預演」檢查順序和匯合條件。按「儲存」保留可編輯的 `.ail`。
-3. 按右上角「匯出 Agent 文件」，將節點、敘述與關係彙整成一份 `.md`。加上實作目標與驗收條件，或直接使用下面附好的完整範本。
+3. 按右上角「匯出 Markdown ▾ → 單檔」，將節點、敘述與關係彙整成一份 `.md`。加上實作目標與驗收條件，或直接使用下面附好的完整範本。
 4. 選一個工具交付文件。在空白專案資料夾建立 `SPEC.md`，貼入完整範本內容，或將下載的檔案改名為 `SPEC.md`。每個範例各用一個資料夾。
 
 | 交付對象 | 操作方式 |
@@ -172,7 +201,7 @@ Use **English** or **繁體中文** in the top toolbar. The app remembers your s
 2. 點一下左側「實體」或拖入畫布，立即建立 Entity 1、Entity 2 等暫名卡片。可以先拉線，之後再選取卡片，在右側修改標題與敘述，按「套用變更」。改名會同步更新連線。
 3. 按住來源卡片右側綠點，拖到另一張卡片放開。直接輸入關係名稱，日後點擊線上的文字可修改。需要取消時，拖到空白處再放開。
 4. 拖曳空白處平移，滾輪縮放，點「全圖」置中。點左側節點名稱可快速定位。選取節點或關係後用 Delete 刪除，工具列可復原與重做。
-5. 儲存 .ail 專案（UTF-8 JSON，含畫布位置）。「匯出 Agent 文件」會將節點敘述、關係與 wait_for_all 前置條件一併另存為 Markdown，供本機 Agent 使用。舊版的欄位、約束及備註會合併顯示在敘述中。
+5. 儲存 .ail 專案（UTF-8 JSON，含畫布位置）。單檔模式會將節點敘述、關係與 wait_for_all 前置條件一併另存為 Markdown，供本機 Agent 使用。舊版的欄位、約束及備註會合併顯示在敘述中。
 
 ## 平行預演
 
