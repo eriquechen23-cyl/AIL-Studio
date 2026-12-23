@@ -1,10 +1,20 @@
 # AIL Studio · Desktop preview
 
-離線的 Entity 關係圖編輯器。[下載 Windows x64 預覽版（未簽章）](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.6.1-alpha.1/AIL-Studio.exe)，直接執行，免安裝 Python。
+離線的 Entity 關係圖編輯器。[下載 Windows x64 預覽版（未簽章）](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.7.0-alpha.1/AIL-Studio.exe)，直接執行，免安裝 Python。
 
 從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
 
+## 繁體中文 / English
+
+點選工具列右上角的 **English** 或 **繁體中文** 即可切換。語言偏好儲存在本機，重新開啟後仍會保留。介面、之後開啟的內建範例與 Markdown 指引會使用選定語言。既有專案的標題、敘述和關係名稱保持原文。
+
+Use **English** or **繁體中文** in the top toolbar. The app remembers your selection locally. The interface, newly opened examples and exported instructions follow your selection. Your project text stays unchanged.
+
 ## 從畫布到可執行的專案
+
+兩支 GIF 前段錄製 AIL Studio 操作。後段模擬附加 SPEC.md、請 Codex 製作專案、執行示範與查看輸出。結果使用虛構測試資料，未實際向 Codex 或證交所傳送資料。
+
+The GIFs show the editor followed by a simulated Codex handoff and sample outputs. No files are sent to Codex.
 
 1. 打開左下角的範例，點 START 閱讀情境。逐一點選 Entity，確認標題和敘述。
 2. 按「平行預演」檢查順序和匯合條件。按「儲存」保留可編輯的 `.ail`。
@@ -39,7 +49,7 @@
 | 取得行情 | 呼叫 [STOCK_DAY_ALL](https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL)，一次取得整批交易日、代號、名稱、收盤價與成交股數。 |
 | 匯出 CSV | 按輸入順序篩選並去重，保留前導零與缺值，輸出 quotes.csv。 |
 
-![從取得行情拉線到匯出 CSV，預演循序任務](docs/quotes.gif)
+![匯出 MD、模擬交付 Codex 並預覽 CSV](docs/quotes.gif)
 
 [完整 Markdown 規格](examples/quotes.md) · [下載給 Agent](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/quotes.md)
 
@@ -59,7 +69,7 @@ python main.py --demo --codes 0002,0001,0002,9999
 | 取得產業 | 讀取[上市公司基本資料](https://openapi.twse.com.tw/v1/opendata/t187ap03_L)，僅取公司代號與產業別。 |
 | 合併報表 | 依代號做左連接，保留全部行情。沒有分類時顯示「未分類」。 |
 
-![兩條資料擷取分支完成後匯合至報表](docs/industry.gif)
+![平行預演後模擬交付 Codex，查看可篩選的 HTML 報表](docs/industry.gif)
 
 [完整 Markdown 規格](examples/industry.md) · [下載給 Agent](https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/examples/industry.md)
 
