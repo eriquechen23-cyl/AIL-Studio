@@ -66,3 +66,14 @@ class Tests(unittest.TestCase):
             self.assertTrue(all(description(d,k) for k in d['entities'] if k!='START'))
             self.assertEqual(len(dependencies(d)),len(d['entities']))
         self.assertEqual(dependencies(quotes())['匯出 CSV'],['取得行情'])
+
+    def test_deferred_titles(self):
+        from studio import project,next_title,edit,link
+        d=project('demo')
+        for i in range(1,5):
+            self.assertEqual(next_title(d),f'Entity {i}')
+            d['entities'][next_title(d)]=[100,200,'','']
+        link(d,'Entity 1','Entity 2')
+        edit(d,'Entity 1','讀取','說明')
+        self.assertEqual(d['relations'][0][0],'讀取')
+        self.assertNotIn(next_title(d),d['entities'])
