@@ -2,6 +2,8 @@
 
 **用流程圖描述系統相依關係，直接在節點撰寫架構規格。** 匯出 Markdown，讓 Codex、Claude 或 Gemini 依照前置條件實作。
 
+**[下載 Windows x64 EXE · v0.9.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.9.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.9.0-alpha.1)
+
 [下載 main 原始碼](https://github.com/eriquechen23-cyl/AIL-Studio/archive/refs/heads/main.zip) · [專案導覽](AIL-Studio.ail) · [分檔文件](AIL-Studio.spec/INDEX.md) · [English](#english) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
 
 ![在訂單平台選取保留庫存節點，直接編寫介面契約、調整驗收項目順序並勾選完成](docs/blocks.gif)
@@ -10,12 +12,12 @@
 
 ## 快速開始
 
-1. 安裝含 Tk 的 Python 3.10 以上版本。下載並解壓縮 main 原始碼，Windows 雙擊 **Start.bat**，其他平台執行 <code>python3 studio.py</code>。
-2. 開啟 **AIL-Studio.ail**，從「編輯器」資料夾選取「畫布編輯器」，在右側直接修改敘述。
+1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.9.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。
+2. 從左下角開啟內建範例，選取節點後直接在右側撰寫規格。若要查看完整專案導覽，請下載並解壓縮上方原始碼，再開啟其中的 **AIL-Studio.ail**。
 3. 按「展開」查看上下游。在行首輸入 **/**，插入「元件規格」、「介面契約」、「架構決策 ADR」或「驗收條件」。
 4. 套用變更並儲存畫布。按「平行預演」檢查相依順序，再從「匯出 Markdown」選擇單檔或分檔。
 
-[舊版 Windows 預覽程式 v0.8.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.8.0-alpha.1/AIL-Studio.exe) 早於區塊編輯器、目錄與 MCP 功能。使用新版請從上方 main 原始碼啟動。
+EXE 內含桌面編輯器。需要 MCP 伺服器或命令列產生器時，請下載原始碼，依下方說明安裝 Python 與相關套件。
 
 ## 閱讀與編輯
 
@@ -127,7 +129,7 @@ python -m venv .venv
 
 ## 將規格交給 AI
 
-1. 從 main 原始碼啟動 Studio。右上角可切換繁體中文與英文。
+1. 啟動 AIL Studio，右上角可切換繁體中文與英文。
 2. 從左下角打開「範例二｜產業報表」，按「平行預演」。試著觀察「合併報表」在哪個時間點開始。
 3. 點「匯出 Markdown ▾ → 單檔」，另存為 `SPEC.md`，補上交付格式和驗收條件。也可以直接使用下方已補齊的範本。
 4. 將 `SPEC.md` 放進專案資料夾，或附加到支援檔案的對話裡，貼上這段指令。
@@ -161,7 +163,7 @@ python -m venv .venv
 
 Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
 
-1. Download the main branch, run **Start.bat** or **python studio.py** with Python 3.10+ and Tk, and select **English**. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
+1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.9.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The optional MCP server requires the source package. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
 2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
 3. Choose **Export Markdown → Single file** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
 
@@ -294,7 +296,7 @@ Use **English** or **繁體中文** in the top toolbar. The app remembers your s
 ```powershell
 py -3 -m unittest
 py -3 -m pip install pyinstaller==6.14.2
-py -3 -m PyInstaller --onefile --windowed --name AIL-Studio studio.py
+py -3 -m PyInstaller --specpath build --onefile --windowed --name AIL-Studio studio.py
 ```
 
 </details>
