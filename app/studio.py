@@ -450,7 +450,8 @@ SHAPES = {'process':'處理', 'decision':'判斷', 'terminator':'開始／結束
 class Studio:
     def __init__(self,r):
         self.r=r
-        self.icon=tk.PhotoImage(master=r,file=str(Path(__file__).with_name('assets')/'ail.png'))
+        base = Path(__file__).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[1]
+        self.icon=tk.PhotoImage(master=r,file=str(base/'assets'/'ail.png'))
         self.toolbar_icon=self.icon.subsample(8)
         r.iconphoto(True,self.icon,self.toolbar_icon,self.icon.subsample(16))
         r.geometry('1260x800')

@@ -1,8 +1,10 @@
-"""Record a live Windows walkthrough using an isolated copy of the tracked source."""
-import subprocess
+"""Record a live Windows walkthrough using an isolated copy of the application modules."""
 import tempfile
 import tkinter as tk
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from unittest.mock import patch
 
 from PIL import ImageGrab
@@ -11,10 +13,9 @@ import studio
 
 def record(tmp):
     src = tmp / 'AIL-Studio'
-    for name in subprocess.check_output(['git', 'ls-files', '-z', '*.py']).decode().split('\0'):
-        if name:
-            (src/name).parent.mkdir(parents=True, exist_ok=True)
-            (src/name).write_bytes(Path(name).read_bytes())
+    src.mkdir()
+    for module in Path(studio.__file__).parent.glob('*.py'):
+        (src/module.name).write_bytes(module.read_bytes())
     canvas = tmp / 'Architecture.ail'
     root = tk.Tk()
     banner = tk.Label(root, bg='#102943', fg='white', font=studio.font(22, True),

@@ -2,7 +2,7 @@
 
 **把現有程式碼轉成可編輯的架構圖與技術文件。** 程式變更後，按一次「更新程式架構」即可重新分析異動檔案，保留節點位置、分類和人工筆記。
 
-**[下載 Windows x64 EXE · v0.18.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.18.0-alpha.1)
+**[下載 Windows x64 EXE · v0.18.1-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.1-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.18.1-alpha.1)
 
 [下載 main 原始碼](https://github.com/eriquechen23-cyl/AIL-Studio/archive/refs/heads/main.zip) · [專案導覽](AIL-Studio.ail) · [分檔文件](AIL-Studio.spec/INDEX.md) · [English](#english) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
 
@@ -14,8 +14,8 @@
 
 按 **Ctrl+K** 可搜尋整個專案的名稱、資料夾和說明，按 Enter 跳到選取的結果。若要分享架構，選 **匯出 → 單檔 · 可瀏覽 HTML 架構圖**。輸出的 HTML 可離線開啟、逐層查看說明並追蹤連線。
 
-1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。右上角可切換亮色／深色並保留偏好。
-2. 選 **匯入目錄 → 匯入既有程式專案**，指定原始碼資料夾，另存為新的 .ail。想重現上圖可解壓縮本頁的原始碼，選擇含 studio.py 的目錄。
+1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.1-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。右上角可切換亮色／深色並保留偏好。
+2. 選 **匯入目錄 → 匯入既有程式專案**，指定原始碼資料夾，另存為新的 .ail。想重現上圖可解壓縮本頁的原始碼，選擇含 studio.py 的 app 目錄。
 3. 點選模組查看直接引用關係。按「展開」閱讀介面與行號，在「人工說明」補充設計理由，再套用並儲存。
 4. 修改原始碼後按 **更新程式架構**。底部會列出解析、移除和文件更新數。開啟同名 .spec 資料夾的 INDEX.md 查看圖和文件連結。
 
@@ -35,9 +35,9 @@
 本機掃描不會執行來源程式或自動呼叫模型。Agent 解讀獨立儲存，來源變更時舊解讀標記為待複核。也可以在命令列執行：
 
 ```powershell
-python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --preview
-python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail
-python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --refresh
+python app/code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --preview
+python app/code_map.py . projects/AIL-Architecture/AIL-Architecture.ail
+python app/code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --refresh
 ```
 
 ## 閱讀與編輯
@@ -144,13 +144,13 @@ Agent 先用 `list_ail` 取得 canvas，再依序呼叫 `browse_ail`。以庫存
 CLI 只需 Python 3.10 以上與 Tkinter。參考 [JSON 範例](examples/agent-plan.json)，先預覽，再建立。
 
 ```powershell
-python ail_agent.py examples/agent-plan.json
-python ail_agent.py examples/agent-plan.json --create
+python app/ail_agent.py examples/agent-plan.json
+python app/ail_agent.py examples/agent-plan.json --create
 ```
 
 輸出位置為 `projects/<專案名>/`，含 .ail 和同名 .spec 目錄。已有同名目錄會停止。每個節點的 folder 用 / 分層，after 列出直接前置節點名稱，空陣列表示從 START 開始。上限 120 個工作節點，含 START 最多 16 欄，每欄 31 列。
 
-從原始碼執行 MCP 時，先安裝 <code>python -m pip install mcp==1.30.0</code>，再由 AI 用戶端以 <code>python studio.py --mcp</code> 啟動。從原始碼執行時預設輸出到專案下的 projects 目錄。
+從原始碼執行 MCP 時，先安裝 <code>python -m pip install mcp==1.30.0</code>，再由 AI 用戶端以 <code>python app/studio.py --mcp</code> 啟動。從原始碼執行時預設輸出到專案下的 projects 目錄。
 
 ## 左側節點目錄
 
@@ -253,7 +253,7 @@ python ail_agent.py examples/agent-plan.json --create
 
 Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
 
-1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes stdio and native Streamable HTTP MCP. Open **MCP → HTTP MCP settings** to enable HTTP. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
+1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.1-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes stdio and native Streamable HTTP MCP. Open **MCP → HTTP MCP settings** to enable HTTP. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
 2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
 3. Choose **Export Markdown → Single file** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
 
@@ -373,9 +373,9 @@ Use **English** or **繁體中文** in the top toolbar. The app remembers your s
 <details>
 <summary>從原始碼啟動、測試與 Windows 打包</summary>
 
-從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 studio.py`。
+從原始碼啟動時，Windows 請安裝含 Tk 的 Python 3.12，解壓縮後雙擊 Start.bat，或執行 `py -3 app/studio.py`。其他系統可用含 Tk 的 Python 3 執行 `python3 app/studio.py`。
 
-在 Windows 錄製首頁 GIF 時，先安裝 Pillow 11.2 以上版本及 Git，再於儲存庫根目錄執行 <code>python record_import.py</code>。區塊編輯示範使用 <code>python record_blocks.py</code>。
+在 Windows 錄製首頁 GIF 時，先安裝 Pillow 11.2 以上版本，再於儲存庫根目錄執行 <code>python app/recordings/record_import.py</code>。區塊編輯示範使用 <code>python app/recordings/record_blocks.py</code>。
 
 ## Windows 發布
 
@@ -384,9 +384,9 @@ Use **English** or **繁體中文** in the top toolbar. The app remembers your s
 本機測試與打包
 
 ```powershell
-py -3 -m unittest
+py -3 -m unittest discover -s app
 py -3 -m pip install pyinstaller==6.14.2 mcp==1.30.0
-py -3 -m PyInstaller --specpath build --onefile --console --hide-console hide-early --copy-metadata mcp --icon "$PWD/assets/ail.ico" --add-data "$PWD/assets/ail.png:assets" --name AIL-Studio studio.py
+py -3 -m PyInstaller --specpath build --onefile --console --hide-console hide-early --copy-metadata mcp --icon "$PWD/assets/ail.ico" --add-data "$PWD/assets/ail.png:assets" --name AIL-Studio app/studio.py
 py -3 -X utf8 examples/check_mcp.py dist/AIL-Studio.exe
 ```
 

@@ -1,5 +1,8 @@
 """Record the live Tk canvas in an isolated Xvfb display. Run from repo root."""
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from subprocess import run
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace

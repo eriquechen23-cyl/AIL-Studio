@@ -1,6 +1,9 @@
 """Record only the two Studio client windows on Windows with Pillow >= 11.2."""
 import tkinter as tk
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from types import SimpleNamespace
 from PIL import ImageGrab
 from ail_agent import build

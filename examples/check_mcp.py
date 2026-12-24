@@ -9,7 +9,7 @@ import os
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'app'))
 from studio import Studio, tk, unpack_md
 
 
@@ -133,7 +133,7 @@ async def main(root):
         args = ['--mcp']
         env = {'PATH': str(Path(os.environ['SystemRoot'])/'System32')}
     else:
-        cmd, args, env = sys.executable, [str(here.parent/'studio.py'),'--mcp'], None
+        cmd, args, env = sys.executable, [str(here.parent/'app'/'studio.py'),'--mcp'], None
     shared=root.parent/'額外分享.ail'
     private=root.parent/'未分享.ail'
     for p in [shared,private]:

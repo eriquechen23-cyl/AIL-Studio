@@ -8,7 +8,7 @@ from studio import dependencies, folder
 
 class GeneratorTests(unittest.TestCase):
     def setUp(self):
-        self.plan = json.loads(Path(__file__).with_name('examples').joinpath('agent-plan.json').read_text(encoding='utf8'))
+        self.plan = json.loads((Path(__file__).resolve().parents[2]/'examples'/'agent-plan.json').read_text(encoding='utf8'))
 
     def test_generate(self):
         with TemporaryDirectory() as tmp:
