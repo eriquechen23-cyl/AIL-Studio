@@ -4,6 +4,17 @@ from pathlib import Path
 active='zh-TW'
 settings=Path.home()/'.ail-studio'/'language.json'
 EN={
+    "是": "Yes",
+    "否": "No",
+    "形狀": "Shape",
+    "處理": "Process",
+    "判斷": "Decision",
+    "開始／結束": "Terminator",
+    "輸入／輸出": "Input / Output",
+    "文件": "Document",
+    "節點閱讀": "Node reader",
+    "編輯敘述": "Edit description",
+    "在畫布或左側清單點選節點。": "Select a node on the canvas or in the sidebar.",
     "總覽": "Overview",
     "上一層": "Up",
     "全部節點": "All nodes",
