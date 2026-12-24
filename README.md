@@ -2,7 +2,7 @@
 
 **把現有程式碼轉成可編輯的架構圖與技術文件。** 程式變更後，按一次「更新程式架構」即可重新分析異動檔案，保留節點位置、分類和人工筆記。
 
-**[下載 Windows x64 EXE · v0.16.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.16.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.16.0-alpha.1)
+**[下載 Windows x64 EXE · v0.17.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.17.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.17.0-alpha.1)
 
 [下載 main 原始碼](https://github.com/eriquechen23-cyl/AIL-Studio/archive/refs/heads/main.zip) · [專案導覽](AIL-Studio.ail) · [分檔文件](AIL-Studio.spec/INDEX.md) · [English](#english) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
 
@@ -14,7 +14,7 @@
 
 按 **Ctrl+K** 可搜尋整個專案的名稱、資料夾和說明，按 Enter 跳到選取的結果。若要分享架構，選 **匯出 → 單檔 · 可瀏覽 HTML 架構圖**。輸出的 HTML 可離線開啟、逐層查看說明並追蹤連線。
 
-1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.16.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。右上角可切換亮色／深色並保留偏好。
+1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.17.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。右上角可切換亮色／深色並保留偏好。
 2. 選 **匯入目錄 → 匯入既有程式專案**，指定原始碼資料夾，另存為新的 .ail。想重現上圖可解壓縮本頁的原始碼，選擇含 studio.py 的目錄。
 3. 點選模組查看直接引用關係。按「展開」閱讀介面與行號，在「人工說明」補充設計理由，再套用並儲存。
 4. 修改原始碼後按 **更新程式架構**。底部會列出解析、移除和文件更新數。開啟同名 .spec 資料夾的 INDEX.md 查看圖和文件連結。
@@ -79,6 +79,31 @@ python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --refresh
 | update_ail | 以 expected_revision 核對版本後，批次修改節點、連線、分類和 Agent 解讀 |
 
 若畫布在專案目錄以外，開啟檔案後，在 MCP 設定勾選「另允許 AI 讀寫目前畫布」，重新複製設定並連線。編輯器每 650 毫秒檢查已開啟的 .ail。若有本機草稿，會暫停同步並顯示「同步衝突」。可另存副本或確認放棄本機修改後載入新版。原始碼的重新掃描需按「更新程式架構」或呼叫 import_code_project。
+
+### 原生 Streamable HTTP MCP 與 n8n
+
+在 AIL Studio 點 **MCP → HTTP MCP 設定**。HTTP 預設關閉，監聽位址預設為 `127.0.0.1`。既有 stdio 設定仍可使用。兩種方式共用六個工具，HTTP 也遵守既有的檔案授權範圍。額外的畫布和原始碼目錄可在「HTTPS 與檔案範圍」獨立選擇。
+
+1. **同一台電腦**。啟用 HTTP MCP 後按「啟動」，端點預設為 `http://127.0.0.1:8000/mcp`。如需開啟 EXE 時自動啟動，勾選「自動啟動」並儲存設定。
+2. **指定測試環境**。勾選「允許遠端連線」，選擇本機 IP `172.16.16.87`，Port 填 `8000`，端點填 `/mcp`。產生 API 金鑰，將 `100.1.1.41/32` 加入來源 IP 白名單，再啟動伺服器。白名單比對的是伺服器實際看到的 TCP 對端位址。若有 NAT，請據此填寫。Windows 防火牆也需允許該來源連入指定 Port。
+3. 在 n8n 加入 **MCP Client** 節點。將 **Server Transport** 設為 **HTTP Streamable**，在 **MCP Endpoint URL** 貼上「複製端點」取得的網址。**Authentication** 選 **Bearer Auth**，將金鑰填入 n8n 的憑證欄位，測試呼叫 `list_ail`。若要把工具交給 AI Agent，加入 **MCP Client Tool**，同樣使用 **HTTP Streamable** 並設定 **Endpoint** 和 **Bearer Auth**。選項可對照 [MCP Client](https://github.com/n8n-io/n8n/blob/master/packages/%40n8n/nodes-langchain/nodes/mcp/McpClient/McpClient.node.ts) 與 [MCP Client Tool](https://github.com/n8n-io/n8n/blob/master/packages/%40n8n/nodes-langchain/nodes/mcp/McpClientTool/McpClientTool.node.ts)。
+
+遠端連線請使用 HTTPS 或已加密的私有網路。直接使用 HTTPS 時，在「HTTPS 與檔案範圍」選擇 PEM 憑證和對應的未加密 PEM 私鑰，並讓 n8n 信任憑證及其主機名稱。桌面版將 HTTP 設定與 Bearer Token 保存於目前使用者的 `%USERPROFILE%\.ail-studio\http-mcp.json`。此檔含金鑰，請避免分享。請求日誌只記錄來源 IP、HTTP 方法和狀態碼，啟停事件另外記錄。
+
+若由反向代理終止 TLS，將 AIL Studio 綁在 `127.0.0.1:8000`，勾選「允許遠端連線」，設定 Bearer Token，並填入例如 `https://ail.example.test/mcp` 的公開 HTTPS 網址。AIL Studio 會使用 TCP 對端位址，忽略轉送的 IP 標頭。若設定桌面版白名單，請允許本機代理的位址，例如 `127.0.0.1/32`。真正的用戶端 IP 限制應在代理上設定。以下片段可放在既有 Nginx HTTPS 虛擬主機內。
+
+~~~nginx
+location = /mcp {
+    allow 100.1.1.41;
+    deny all;
+    proxy_pass http://127.0.0.1:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_buffering off;
+}
+~~~
+
+調整設定後按「重新啟動」套用至執行中的伺服器。若 Port 被占用，可在「伺服器狀態」查看錯誤，再改用可用的 Port 並同步修改 n8n 的端點。
 
 ### 從總覽逐層查看架構
 
@@ -211,7 +236,7 @@ python ail_agent.py examples/agent-plan.json --create
 
 Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
 
-1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.16.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes a stdio MCP server. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
+1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.17.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes stdio and native Streamable HTTP MCP. Open **MCP → HTTP MCP settings** to enable HTTP. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
 2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
 3. Choose **Export Markdown → Single file** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
 

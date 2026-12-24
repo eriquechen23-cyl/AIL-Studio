@@ -16,13 +16,15 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest
       - run: python -m pip install pyinstaller==6.14.2 mcp==1.30.0
+      - name: Test native Streamable HTTP MCP
+        run: python -X utf8 examples/check_http_mcp.py
       - run: python -m PyInstaller --specpath build --onefile --console --hide-console hide-early --copy-metadata mcp --icon "$PWD/assets/ail.ico" --add-data "$PWD/assets/ail.png:assets" --name AIL-Studio studio.py
-      - name: Test packaged code import, incremental refresh and live MCP sync
+      - name: Test packaged stdio MCP, code import and live sync
         run: python -X utf8 examples/check_mcp.py dist/AIL-Studio.exe
-      - name: Check packaged canvas and parallel preview
+      - name: Check packaged GUI and HTTP MCP lifecycle
         run: |
           $p = Start-Process dist/AIL-Studio.exe -ArgumentList "--smoke-test" -PassThru
-          if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw "GUI smoke test failed" }
+          if (!$p.WaitForExit(45000) -or $p.ExitCode -ne 0) { throw "GUI and HTTP smoke test failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: AIL-Studio-Windows
@@ -31,13 +33,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/AIL-Studio.exe --generate-notes --draft
-      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.16.0 alpha 1'
+      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.17.0 alpha 1'
         env:
           GH_TOKEN: ${{ github.token }}
         name: Publish Windows x64 preview
         run: |
           $hash = (Get-FileHash dist/AIL-Studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Built SHA256 $hash"
-          gh release create v0.16.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.16.0 alpha 1 · Search and interactive HTML export" --notes "Windows x64 · 未簽章預覽版，免安裝 Python。總覽與各資料夾都可編輯層級說明，單擊查看、雙擊進入下一層。Ctrl+K 搜尋整個專案並跳至結果。從匯出選單建立可離線瀏覽的單檔 HTML，支援層級導覽與點線追蹤。SHA256 $hash"
+          gh release create v0.17.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.17.0 alpha 1 · Native Streamable HTTP MCP" --notes "Windows x64 · 未簽章預覽版，免安裝 Python。新增原生 Streamable HTTP MCP，與既有 stdio 共用六個工具。HTTP 預設關閉並綁定 localhost。遠端連線須明確啟用並使用 Bearer Token，可設定來源 IP 白名單及 HTTPS。從 MCP 設定管理啟停與自動啟動，README 提供 n8n 串接說明。SHA256 $hash"
     permissions:
       contents: write

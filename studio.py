@@ -2,6 +2,7 @@ from reader import Reader, BlockEditor
 from overview import arrange
 import appearance as ui
 import architecture_html
+import http_mcp
 import live_project as live
 import code_map
 import language
@@ -473,6 +474,12 @@ class Studio:
         self.viewports={}
         self.description_window=None
         self.search_window=None
+        self.http_window=None
+        self.http_settings=http_mcp.HTTPSettings()
+        self.http_service=http_mcp.HTTPService()
+        self.http_transition=None
+        self.http_status_seen=None
+        self.closing=False
         self.sel=('node','START')
         self.inputs={}
         self.build()
@@ -480,7 +487,45 @@ class Studio:
         self.r.bind('<Destroy>',self.stop_watching,add='+')
 
     def stop_watching(self,event):
-        if event.widget is self.r:self.r.after_cancel(self.watch_id)
+        if event.widget is self.r:
+            self.r.after_cancel(self.watch_id)
+            self.stop_http()
+
+    def start_http_at_launch(self):
+        self.http_settings=http_mcp.load()
+        if self.http_settings.enabled and self.http_settings.auto_start:
+            try:self.http_service.start(self.http_settings)
+            except ValueError as ex:self.tip.config(text=tr(str(ex)))
+
+    def stop_http(self):
+        if self.http_transition is not None:
+            self.r.after_cancel(self.http_transition)
+            self.http_transition=None
+        self.http_service.stop()
+
+    def restart_http(self,settings):
+        if not settings.enabled:raise ValueError('請先啟用 HTTP MCP 伺服器。')
+        self.stop_http()
+
+        def restart():
+            if self.http_service.thread and self.http_service.thread.is_alive():
+                self.http_transition=self.r.after(100,restart)
+            else:
+                self.http_transition=None
+                self.http_service.start(settings)
+        restart()
+
+    def close(self):
+        if self.closing or not self.leave():return
+        self.closing=True
+        self.stop_http()
+
+        def finish():
+            if self.http_service.thread and self.http_service.thread.is_alive():
+                self.tip.config(text=tr('正在停止 HTTP MCP，完成後會關閉程式。'))
+                self.r.after(100,finish)
+            else:self.r.destroy()
+        finish()
 
     def switch_language(self,persist=True):
         self.sync()
@@ -569,7 +614,7 @@ class Studio:
         r.bind('<Control-k>',self.open_search)
         self.c.bind('<Control-z>',lambda e:self.undo())
         self.c.bind('<Control-y>',lambda e:self.undo(True))
-        r.protocol('WM_DELETE_WINDOW',lambda:r.destroy() if self.leave() else None)
+        r.protocol('WM_DELETE_WINDOW',self.close)
         self.refresh()
 
     def theme_label(self):
@@ -614,6 +659,7 @@ class Studio:
             status.config(text=tr('已複製'))
         button(bar,tr('複製 JSON'),lambda:copy(data),TEAL,WHITE)
         button(bar,tr('複製 Codex 設定'),lambda:copy(toml),BG,TEAL,padx=6)
+        button(bar,tr('HTTP MCP 設定'),self.open_http_settings,BG,TEAL,padx=6)
         share=tk.BooleanVar(win,False)
         source=tk.StringVar(win,'')
         def toggle():
@@ -641,6 +687,11 @@ class Studio:
             ttk.Checkbutton(win,text=tr('另允許 AI 讀寫目前畫布')+' · '+path,variable=share,
                            command=toggle).pack(anchor='w',padx=16,pady=8)
 
+    def open_http_settings(self):
+        if self.closing:return
+        from http_mcp_ui import open_settings
+        open_settings(self)
+
     def local_changes(self):
         if self.d!=self.saved:return True
         if not self.inputs:return False
@@ -653,6 +704,12 @@ class Studio:
 
     def watch_canvas(self):
         try:
+            status=self.http_service.status
+            if status!=self.http_status_seen:
+                self.http_status_seen=status
+                if status[1]:
+                    title,detail=status[1]
+                    self.tip.config(text=tr(title)+'  '+detail)
             if self.path and not self.drag and not self.r.grab_current():
                 self.sync_external()
         except (ValueError,OSError,KeyError,TypeError,AttributeError,tk.TclError) as ex:
@@ -1867,6 +1924,7 @@ if __name__=='__main__':
         ui.load()
     root=tk.Tk()
     app=Studio(root)
+    if '--smoke-test' not in sys.argv:app.start_http_at_launch()
     if '--smoke-test' in sys.argv:
         root.update()
         assert app.c.find_all() and app.sel==('node','START')
@@ -1985,6 +2043,38 @@ if __name__=='__main__':
             data=json.loads(html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
             assert data['levels']['Flow']['description']=='Smoke test folder description'
             assert data['nodes']['Accept']['folder']=='Flow'
-        root.destroy()
+        if getattr(sys,'frozen',False):
+            import socket
+            import httpx
+            with socket.socket() as reserve:
+                reserve.bind(('127.0.0.1',0))
+                port=reserve.getsockname()[1]
+            with TemporaryDirectory() as temp:
+                settings=http_mcp.HTTPSettings(enabled=True,auto_start=True,port=port,token=http_mcp.new_token())
+                config_file=Path(temp)/'http.json'
+                http_mcp.save(settings,config_file)
+                with patch.object(http_mcp,'SETTINGS_PATH',config_file):
+                    app.start_http_at_launch()
+                deadline=monotonic()+8
+                while app.http_service.status[0]=='正在啟動' and monotonic()<deadline:
+                    root.update()
+                    sleep(.03)
+                try:
+                    assert app.http_service.status[0]=='執行中',app.http_service.status
+                    with httpx.Client(trust_env=False,timeout=3) as client:
+                        assert client.get(settings.url).status_code==401
+                        response=client.post(settings.url,
+                            headers={'Authorization':'Bearer '+settings.token,
+                                     'Accept':'application/json, text/event-stream'},
+                            json={'jsonrpc':'2.0','id':1,'method':'tools/list'})
+                        assert response.status_code==200 and len(response.json()['result']['tools'])==6
+                finally:
+                    app.saved=deepcopy(app.d)
+                    app.close()
+                    root.mainloop()
+                with socket.socket() as released:
+                    released.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+                    released.bind(('127.0.0.1',port))
+        else:root.destroy()
     else:root.mainloop()
 
