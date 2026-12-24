@@ -4,6 +4,18 @@ from pathlib import Path
 active='zh-TW'
 settings=Path.home()/'.ail-studio'/'language.json'
 EN={
+    "連線追蹤": "Trace connection",
+    "人工關係": "Manual links",
+    "程式引用": "Imports",
+    "來源": "Source",
+    "目標": "Target",
+    "點選來源或目標可跳至節點。": "Select a source or target to jump to its node.",
+    "點選連線追蹤來源與目標   ·   拖曳空白處平移   ·   滾輪縮放": "Click a connection to trace it   ·   Drag to pan   ·   Scroll to zoom",
+    "確定": "OK",
+    "取消": "Cancel",
+    "切換至亮色": "Light mode",
+    "切換至深色": "Dark mode",
+    "無法記住外觀偏好": "Could not save appearance preference",
     "是": "Yes",
     "否": "No",
     "形狀": "Shape",

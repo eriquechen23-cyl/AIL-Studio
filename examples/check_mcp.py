@@ -38,13 +38,45 @@ async def check_live(client,canvas):
         app.change(info['document'],path)
         assert '開發' in app.cards and '庫存服務' not in app.visible
         from types import SimpleNamespace
+        app.zoom(1.1)
+        app.ox+=17
+        app.draw()
+        overview_camera=(app.z,app.ox,app.oy)
+        branch_camera=None
         for name in ['開發','開發/後端']:
             x,y,_=app.cards[name]
             app.press(SimpleNamespace(x=app.ox+(x+50)*app.z,y=app.oy+(y+50)*app.z))
             root.update()
+            if name=='開發':
+                app.zoom(1.2)
+                app.oy+=12
+                app.draw()
+                branch_camera=(app.z,app.ox,app.oy)
         assert list(app.visible)==['庫存服務']
-        app.up.invoke()
-        assert app.scope=='開發'
+        app.breadcrumb_buttons['開發'].invoke()
+        assert app.scope=='開發' and (app.z,app.ox,app.oy)==branch_camera
+        app.breadcrumb_buttons[''].invoke()
+        assert app.scope=='' and (app.z,app.ox,app.oy)==overview_camera
+        trace=('trace',('folder:開發','folder:測試','relation'))
+        line=next(item for item,selection in app.edges.items()
+                  if selection==trace and app.c.type(item)=='line')
+        coordinates=app.c.coords(line)
+        segments=list(zip(zip(coordinates[::2],coordinates[1::2]),zip(coordinates[2::2],coordinates[3::2])))
+        (x,y),(u,v)=max(segments,key=lambda pair:abs(pair[0][0]-pair[1][0])+abs(pair[0][1]-pair[1][1]))
+        app.press(SimpleNamespace(x=(x+u)/2,y=(y+v)/2))
+        root.update()
+        assert app.sel==trace and len(app.trace_links[trace[1]])==2
+        from tkinter import ttk
+        tree=next(widget for panel in app.side.winfo_children() for widget in panel.winfo_children()
+                  if isinstance(widget,ttk.Treeview))
+        source=tree.get_children(tree.get_children()[0])[0]
+        assert '庫存服務' in tree.item(source,'text')
+        x,y,w,h=tree.bbox(source)
+        tree.event_generate('<ButtonRelease-1>',x=x+w//2,y=y+h//2)
+        root.update()
+        assert app.scope=='開發/後端' and app.sel==('node','庫存服務')
+        app.breadcrumb_buttons[''].invoke()
+        assert (app.z,app.ox,app.oy)==overview_camera
         app.navigate(None)
         assert len(app.visible)==len(app.d['entities'])
         app.navigate('開發/後端')

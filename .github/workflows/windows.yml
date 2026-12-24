@@ -31,13 +31,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/AIL-Studio.exe --generate-notes --draft
-      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.14.0 alpha 1'
+      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.15.0 alpha 1'
         env:
           GH_TOKEN: ${{ github.token }}
         name: Publish Windows x64 preview
         run: |
           $hash = (Get-FileHash dist/AIL-Studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Built SHA256 $hash"
-          gh release create v0.14.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.14.0 alpha 1 · Overview routing and flowcharts" --notes "Windows x64 · 未簽章預覽版，免安裝 Python。選「匯入目錄 → 匯入既有程式專案」建立架構圖與分檔 Markdown。修改來源後按「更新程式架構」，保留人工說明與筆記。內建 MCP 支援專案讀寫及畫布同步。[操作示範](https://github.com/eriquechen23-cyl/AIL-Studio/blob/v0.14.0-alpha.1/docs/import.gif) · SHA256 $hash"
+          gh release create v0.15.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.15.0 alpha 1 · Themes and connection tracing" --notes "Windows x64 · 未簽章預覽版，免安裝 Python。右上角可切換亮色與深色，並記住偏好。點上方層級路徑可返回上層並恢復縮放與平移。點總覽的連線可查看實際來源和目標，再點節點名稱就能跳轉。SHA256 $hash"
     permissions:
       contents: write

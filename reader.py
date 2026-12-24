@@ -3,16 +3,18 @@ import re
 import tkinter as tk
 from tkinter import ttk
 from language import tr
+import appearance as ui
+from appearance import color
 
 
 class Reader(tk.Frame):
     def __init__(self, parent, compact=False):
-        super().__init__(parent, bg='white')
+        super().__init__(parent, bg=color(ui.SURFACE))
         self.compact = compact
         self.size = 15 if compact else 18
-        self.text = tk.Text(self, bg='white', fg='#243248', relief='flat', width=1,
+        self.text = tk.Text(self, bg=color(ui.SURFACE), fg=color(ui.INK), relief='flat', width=1,
                             height=1, wrap='word', padx=10 if compact else 44, pady=12,
-                            selectbackground='#b7e6df', selectforeground='#15263a',
+                            selectbackground=color(ui.SELECTION), selectforeground=color(ui.INK),
                             cursor='arrow', highlightthickness=0)
         scroll = self.scroll = ttk.Scrollbar(self, command=self.text.yview)
         scroll.pack(side='right', fill='y')
@@ -27,16 +29,23 @@ class Reader(tk.Frame):
         t.configure(font=(family,-n), spacing1=3, spacing2=n//3, spacing3=4)
         for level, extra in enumerate((12, 5, 2), 1):
             t.tag_configure(str(level), font=(family,-(n+extra),'bold'),
-                            foreground='#10253d' if level == 1 else '#096c63',
+                            foreground=color(ui.INK) if level == 1 else color(ui.ACCENT),
                             spacing1=12 if self.compact else 20, spacing3=8)
         t.tag_configure('item', lmargin1=4, lmargin2=23)
-        t.tag_configure('quote', foreground='#52647d', lmargin1=15, lmargin2=15,
-                        background='#eef5f7')
-        t.tag_configure('bold', font=(family,-n,'bold'), foreground='#122941')
-        t.tag_configure('code', font=('Consolas',-n), background='#edf2f8',
-                        foreground='#374e86', spacing1=2, spacing3=2)
-        t.tag_configure('ref', foreground='#096c63')
+        t.tag_configure('quote', foreground=color(ui.MUTED), lmargin1=15, lmargin2=15,
+                        background=color(ui.CANVAS))
+        t.tag_configure('bold', font=(family,-n,'bold'), foreground=color(ui.INK))
+        t.tag_configure('code', font=('Consolas',-n), background=color(ui.CANVAS),
+                        foreground=color(ui.BLUE), spacing1=2, spacing3=2)
+        t.tag_configure('ref', foreground=color(ui.ACCENT))
         t.tag_configure('paragraph', spacing1=12)
+
+    def refresh_palette(self):
+        self.zoom(0)
+        if hasattr(self,'rail'):
+            self.text.tag_configure('checked',foreground=color(ui.MUTED))
+            self.text.tag_configure('pre',background=color(ui.CANVAS))
+            self.draw_rail()
 
     def render(self, source):
         t = self.text
@@ -104,9 +113,9 @@ class BlockEditor(Reader):
         self.blocks = {}
         self.pending = None
         t = self.text
-        t.configure(cursor='xterm', undo=True, maxundo=200, padx=4, insertbackground='#087b70',
+        t.configure(cursor='xterm', undo=True, maxundo=200, padx=4, insertbackground=color(ui.ACCENT),
                     exportselection=False, width=1)
-        self.rail = tk.Canvas(self, width=42 if compact else 64, height=1, bg='white',
+        self.rail = tk.Canvas(self, width=42 if compact else 64, height=1, bg=color(ui.SURFACE),
                               highlightthickness=0, cursor='hand2')
         self.rail.pack(side='left', fill='y', before=t)
         self.rail.bind('<Button-1>', self.rail_click)
@@ -115,8 +124,8 @@ class BlockEditor(Reader):
         self.drag = None
         t.configure(yscrollcommand=self.scrolled)
         t.tag_configure('hidden', elide=True)
-        t.tag_configure('checked', foreground='#728392', overstrike=True)
-        t.tag_configure('pre', background='#eff4fa', font=('Consolas',-self.size))
+        t.tag_configure('checked', foreground=color(ui.MUTED), overstrike=True)
+        t.tag_configure('pre', background=color(ui.CANVAS), font=('Consolas',-self.size))
         t.tag_raise('sel')
         t.insert('1.0',source)
         t.mark_set('insert','1.0')
@@ -221,8 +230,8 @@ class BlockEditor(Reader):
             y = box[1]+box[4]-self.size//3
             if marker not in ('code','```',''):
                 c.create_text(width-12,y,text=marker,font=('Segoe UI Symbol',-self.size),
-                              fill='#087b70')
-            c.create_text(9,y,text='⋮⋮',font=('Segoe UI',-13),fill='#087b70' if i==self.line() else '#a4b2be')
+                              fill=color(ui.ACCENT))
+            c.create_text(9,y,text='⋮⋮',font=('Segoe UI',-13),fill=color(ui.ACCENT) if i==self.line() else color(ui.MUTED))
             self.hits.append((i,y,marker))
 
     def rail_click(self,e):
@@ -241,7 +250,7 @@ class BlockEditor(Reader):
         self.rail.delete('guide')
         if e.y<8:self.text.yview_scroll(-1,'units')
         if e.y>self.rail.winfo_height()-8:self.text.yview_scroll(1,'units')
-        self.rail.create_line(0,e.y,64,e.y,fill='#087b70',width=3,tags='guide')
+        self.rail.create_line(0,e.y,64,e.y,fill=color(ui.ACCENT),width=3,tags='guide')
 
     def rail_drop(self,e):
         if not self.drag:return
@@ -316,17 +325,14 @@ class BlockEditor(Reader):
     def menu(self,x=None,y=None,literal=False):
         t = self.text
         if hasattr(self,'popup'):self.popup.destroy()
-        m = self.popup = tk.Menu(self,tearoff=False)
+        m = self.popup = ui.Menu(self)
         if literal:
             m.add_command(label=tr('輸入 /'),command=lambda:self.replace('insert','insert','/'))
-            m.add_separator()
         for name,pre in KINDS:
             m.add_command(label=tr(name),command=lambda p=pre:self.set_type(p))
         m.add_command(label=tr('程式碼區塊'),command=self.code_block)
-        m.add_separator()
         for name,body in TEMPLATES.items():
             m.add_command(label=name,command=lambda s=body:self.template(s))
-        m.add_separator()
         for name,fn in [('↑  Alt+↑',lambda:self.move(-1)),('↓  Alt+↓',lambda:self.move(1)),
                         (tr('複製區塊'),self.duplicate),(tr('刪除區塊'),self.remove)]:
             m.add_command(label=name,command=fn)

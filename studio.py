@@ -1,5 +1,6 @@
 from reader import Reader, BlockEditor
 from overview import arrange
+import appearance as ui
 import live_project as live
 import code_map
 import language
@@ -9,7 +10,8 @@ import tkinter as tk
 from tkinter import ttk
 from urllib.parse import quote
 import posixpath
-from tkinter import messagebox as msg, filedialog as fd, simpledialog as sd
+from tkinter import filedialog as fd
+msg=ui.Dialogs()
 from pathlib import Path
 
 def project(name):
@@ -275,12 +277,13 @@ import sys
 from copy import deepcopy
 from types import SimpleNamespace
 
-INK='#172640'
-MUTED='#596d85'
-TEAL='#087b70'
-WHITE='#ffffff'
-BG='#f3f6fa'
-LINE='#dbe4ed'
+INK=ui.INK
+MUTED=ui.MUTED
+TEAL=ui.ACCENT
+WHITE=ui.SURFACE
+BG=ui.CANVAS
+LINE=ui.BORDER
+color=ui.color
 def types():return {'Entity':('E',tr('實體'),'#3464be'),'Source':('S',tr('資料來源'),'#7d54bc'),
        'Action':('A',tr('動作'),'#be571d'),'View':('V',tr('介面'),TEAL)}
 W,H=208,104
@@ -329,24 +332,29 @@ def font(size=10,bold=False):
     return ('Microsoft JhengHei UI',-max(8,int(size)),'bold' if bold else 'normal')
 
 def row(parent,bg=WHITE,side='top',**opts):
-    f=tk.Frame(parent,bg=bg)
+    f=tk.Frame(parent,bg=color(bg))
     f.pack(side=side,**opts)
     return f
 
 def label(p,t,size=13,color=INK,strong=False,**kw):
-    w=tk.Label(p,text=t,font=font(size,strong),fg=color,bg=p['bg'],anchor='w')
+    w=tk.Label(p,text=t,font=font(size,strong),fg=ui.color(color),bg=p['bg'],anchor='w')
     w.pack(**kw)
     return w
 
 def button(p,t,fn,bg=WHITE,fg=INK,side='left',**opts):
-    b=tk.Button(p,text=t,command=fn,bg=bg,fg=fg,relief='flat',bd=0,cursor='hand2',
-                font=font(13,True),padx=10,pady=7,activebackground='#cdece8')
+    if bg==TEAL:
+        bg,fg=ui.ACTION,ui.ON_ACTION
+    hover=ui.HOVER if bg in (WHITE,BG) else ui.START
+    b=tk.Button(p,text=t,command=fn,bg=color(bg),fg=color(fg),relief='flat',bd=0,cursor='hand2',
+                font=font(13,True),padx=9,pady=8,activebackground=color(hover),
+                activeforeground=color(fg),disabledforeground=color(MUTED),
+                highlightthickness=1,highlightbackground=p['bg'],highlightcolor=color(TEAL))
     b.pack(side=side,**opts)
-    b.bind('<Enter>',lambda e:b.configure(bg='#e1ebf5' if bg in (WHITE,BG) else '#12675f'))
-    b.bind('<Leave>',lambda e:b.configure(bg=bg))
+    b.bind('<Enter>',lambda e:b.configure(bg=color(hover)) if str(b['state'])!='disabled' else None)
+    b.bind('<Leave>',lambda e:b.configure(bg=color(bg)))
     return b
 
-def level_graph(d,path=''):
+def level_graph(d,path='',*,include_members=False):
     """Project each descendant onto its first visible folder or direct node."""
     if path and path not in d.get('folders',[]):raise ValueError('Unknown folder: '+path)
     prefix=path+'/' if path else ''
@@ -362,15 +370,20 @@ def level_graph(d,path=''):
             child=prefix+dest[len(prefix):].split('/')[0]
             groups[child]+=1
             owners[k]='folder:'+child
-    counts=Counter()
+    links={}
     for kind,edges in [('relation',d['relations']),('import',code_map.edges(d) if 'code_map' in d else [])]:
-        for a,_,b in edges:
+        for a,name,b in edges:
             if a in owners and b in owners and owners[a]!=owners[b]:
-                counts[owners[a],owners[b],kind]+=1
+                links.setdefault((owners[a],owners[b],kind),[]).append((a,name,b))
+    edges=[]
+    for (a,b,kind),members in links.items():
+        edge=dict(source=a,target=b,kind=kind,count=len(members))
+        if include_members:edge['members']=members
+        edges.append(edge)
     return dict(path=path,level=len(path.split('/')) if path else 0,
                 parent=path.rpartition('/')[0] if path else None,
                 folders=[dict(path=f,count=n) for f,n in groups.items()],nodes=direct,
-                edges=[dict(source=a,target=b,kind=t,count=n) for (a,b,t),n in counts.items()])
+                edges=edges)
 
 SHAPES = {'process':'處理', 'decision':'判斷', 'terminator':'開始／結束',
           'data':'輸入／輸出', 'document':'文件'}
@@ -384,7 +397,9 @@ class Studio:
         r.iconphoto(True,self.icon,self.toolbar_icon,self.icon.subsample(16))
         r.geometry('1260x800')
         r.minsize(960,660)
-        r.configure(bg=LINE)
+        r.configure(bg=color(LINE))
+        ui.configure(r)
+        r.bind('<Map>',lambda e:ui.chrome(r) if e.widget is r else None,add='+')
         self.d=project(tr('未命名專案'))
         md_ids(self.d)
         self.path=None
@@ -397,6 +412,8 @@ class Studio:
         self.ox=self.oy=0
         self.drag=None
         self.scope=''
+        self.rendered_scope=''
+        self.viewports={}
         self.description_window=None
         self.sel=('node','START')
         self.inputs={}
@@ -420,7 +437,7 @@ class Studio:
     def build(self):
         r=self.r
         head=row(r,fill='x',pady=(0,1))
-        label(head,' AIL Studio',19,TEAL,True,side='left',padx=12,pady=10).configure(image=self.toolbar_icon,compound='left')
+        label(head,' AIL Studio',19,INK,True,side='left',padx=12,pady=11).configure(image=self.toolbar_icon,compound='left')
         button(head,tr('＋ 新增專案'),lambda:self.open(True))
         button(head,tr('開啟'),self.open)
         self.directory_button=button(head,tr('匯入目錄 ▾'),self.directory_menu)
@@ -430,7 +447,7 @@ class Studio:
         self.reload_btn=button(head,tr('同步'),self.reload_external,BG,TEAL)
         self.export_btn=button(head,tr('匯出 Markdown ▾'),self.export_menu,TEAL,WHITE,side='right',padx=16)
         button(head,'English' if language.active=='zh-TW' else '繁體中文',self.switch_language,BG,TEAL,side='right')
-        self.caption=label(head,'',14,MUTED,True,side='right')
+        self.theme_button=button(head,self.theme_label(),self.switch_theme,BG,TEAL,side='right',padx=6)
         left=row(r,side='left',fill='y',padx=(0,1))
         left.config(width=225)
         left.pack_propagate(False)
@@ -439,7 +456,7 @@ class Studio:
         for kind,(icon,title,col) in [('Entity',types()['Entity'])]:
             tile=row(left,BG,fill='x',padx=12,pady=4)
             badge=label(tile,' '+icon+' ',15,WHITE,True,side='left',padx=8,pady=10)
-            badge.config(bg=col)
+            badge.config(bg=color(ui.ACTION),fg=color(ui.ON_ACTION))
             text=label(tile,title,14,INK,True,side='left')
             for w in (tile,badge,text):
                 w.configure(cursor='hand2')
@@ -456,7 +473,7 @@ class Studio:
         style=ttk.Style(r)
         style.configure('AIL.Treeview',font=font(14),rowheight=26,foreground=INK)
         self.tree=ttk.Treeview(left,show='tree',selectmode='browse',style='AIL.Treeview')
-        self.tree.tag_configure('folder',foreground=TEAL,font=font(14,True))
+        self.tree.tag_configure('folder',foreground=color(TEAL),font=font(14,True))
         scroll=ttk.Scrollbar(left,command=self.tree.yview)
         scroll.pack(side='right',fill='y')
         self.tree.configure(yscrollcommand=scroll.set)
@@ -476,11 +493,11 @@ class Studio:
         button(top,'－',lambda:self.zoom(1/1.16),side='right')
         self.tip=label(mid,'',12,MUTED,side='bottom',fill='x',padx=12,pady=8)
         nav=row(mid,fill='x')
-        button(nav,tr('總覽'),lambda:self.navigate(''),fg=TEAL)
-        self.up=button(nav,tr('上一層'),lambda:self.navigate(self.scope.rpartition('/')[0]))
         button(nav,tr('全部節點'),lambda:self.navigate(None),side='right')
-        self.location=label(nav,'',12,MUTED,side='left')
-        self.c=tk.Canvas(mid,highlightthickness=0,bg=BG,takefocus=True)
+        self.breadcrumbs=row(nav,side='left',fill='x',expand=True)
+        self.breadcrumb_scope=object()
+        self.c=tk.Canvas(mid,highlightthickness=0,bg=color(BG),takefocus=True)
+        self.grid_image=None
         self.c.pack(fill='both',expand=True)
         for key,fn in [('<Configure>',self.draw),('<Button-1>',self.press),
                        ('<Double-Button-1>',self.open_canvas_node),('<B1-Motion>',self.move),
@@ -495,8 +512,23 @@ class Studio:
         r.protocol('WM_DELETE_WINDOW',lambda:r.destroy() if self.leave() else None)
         self.refresh()
 
+    def theme_label(self):
+        return tr('切換至亮色' if ui.name=='dark' else '切換至深色')
+
+    def switch_theme(self,persist=True):
+        previous=ui.name
+        ui.name='dark' if previous=='light' else 'light'
+        ui.configure(self.r)
+        ui.repaint(self.r,previous)
+        self.tree.tag_configure('folder',foreground=color(TEAL))
+        self.theme_button.config(text=self.theme_label())
+        self.draw()
+        if persist:
+            try:ui.save()
+            except OSError:self.tip.config(text=tr('無法記住外觀偏好'))
+
     def mcp_settings(self):
-        win=tk.Toplevel(self.r,bg=WHITE)
+        win=ui.window(self.r)
         win.title('AIL Studio · MCP')
         win.transient(self.r)
         executable=Path(sys.executable).as_posix()
@@ -506,7 +538,7 @@ class Studio:
         toml='[mcp_servers.ail-studio]\ncommand = '+json.dumps(executable,ensure_ascii=False)+'\nargs = '+json.dumps(args,ensure_ascii=False)+'\nstartup_timeout_sec = 30'
         label(win,tr('讓 AI 讀寫 AIL 專案'),19,INK,True,padx=20,pady=16,anchor='w')
         label(win,tr('複製設定到 AI 用戶端並重新連線。預設可讀寫專案目錄。'),14,MUTED,padx=20,anchor='w').config(wraplength=500,justify='left')
-        box=tk.Text(win,height=10,width=64,wrap='char',font=('Consolas',-15),bg=BG,fg=INK,relief='flat',padx=10,pady=10)
+        box=tk.Text(win,height=10,width=64,wrap='char',font=('Consolas',-15),bg=color(BG),fg=color(INK),relief='flat',padx=10,pady=10)
         box.pack(fill='both',expand=True,padx=20,pady=12)
         box.insert('1.0',data)
         box.config(state='disabled')
@@ -546,8 +578,8 @@ class Studio:
         pick=button(win,tr('允許 AI 分析指定原始碼目錄'),choose_source,BG,TEAL,'top',pady=6)
         if self.path:
             path=Path(self.path).resolve().as_posix()
-            tk.Checkbutton(win,text=tr('另允許 AI 讀寫目前畫布')+' · '+path,variable=share,
-                           command=toggle,bg=WHITE,wraplength=510,justify='left').pack(anchor='w',padx=16,pady=8)
+            ttk.Checkbutton(win,text=tr('另允許 AI 讀寫目前畫布')+' · '+path,variable=share,
+                           command=toggle).pack(anchor='w',padx=16,pady=8)
 
     def local_changes(self):
         if self.d!=self.saved:return True
@@ -610,14 +642,13 @@ class Studio:
         self.apply()
         try:deps=dependencies(self.d)
         except ValueError as ex:return msg.showwarning(tr('流程檢查'),str(ex))
-        win=tk.Toplevel(self.r)
+        win=ui.window(self.r)
         win.title(tr('平行預演'))
         win.geometry('570x430')
-        win.configure(bg=WHITE)
         label(win,tr('平行預演'),19,TEAL,True,anchor='w',padx=20,pady=14)
         label(win,tr('每個節點模擬 0.8 秒，最多同時 8 個。僅預演相依關係。'),13,MUTED,anchor='w',padx=20)
         status=label(win,tr('準備中'),14,TEAL,True,anchor='w',padx=20,pady=12)
-        log=tk.Listbox(win,font=font(14),bg=BG,fg=INK,bd=0,highlightthickness=0)
+        log=tk.Listbox(win,font=font(14),bg=color(BG),fg=color(INK),bd=0,highlightthickness=0)
         log.pack(fill='both',expand=True,padx=20,pady=14)
         events=Queue()
         start=monotonic()
@@ -693,20 +724,27 @@ class Studio:
         if self.scope and self.scope not in self.d.get('folders',[]):self.scope=''
         if self.scope is not None and self.sel and self.sel[0]=='node':
             self.scope=self.d.get('node_dirs',{}).get(self.sel[1],'')
+        changed_scope=self.scope!=self.rendered_scope
+        if changed_scope:
+            self.viewports[self.rendered_scope]=(self.z,self.ox,self.oy)
+            self.rendered_scope=self.scope
         self.prepare_level()
+        if self.sel and self.sel[0]=='trace' and self.sel[1] not in self.trace_links:self.sel=None
         self.inputs={}
         for w in self.side.winfo_children():w.destroy()
         p=self.side
         name=self.d.get('project',tr('舊版專案'))
         self.r.title(name+'   •   AIL Studio')
-        self.caption.config(text=name[:10] if self.r.winfo_width()<1100 else name[:20])
         architecture='code_map' in self.d
         self.preview_btn.config(text=tr('更新程式架構') if architecture else tr('▶  平行預演'))
         self.graph_hint.config(text=tr('虛線指向被引用的模組\n實線為人工關係') if architecture else tr('多條出線同步分支\n多條入線等待全部'))
         self.count.config(text=tr('節點 ')+str(len(self.d['entities']))+'   /   '+tr('連線 ')+str(len(self.d['relations'])+(len(code_map.edges(self.d)) if architecture else 0)))
         self.render_tree()
         self.tip.config(text=tr('拖曳空白處平移   ·   滾輪縮放   ·   從右側圓點拖到目標建立連線'))
-        label(p,tr('屬性'),16,INK,True,anchor='w',padx=16,pady=16)
+        if self.overview_routes:
+            self.tip.config(text=tr('點選連線追蹤來源與目標   ·   拖曳空白處平移   ·   滾輪縮放'))
+        trace=self.sel and self.sel[0]=='trace'
+        label(p,tr('連線追蹤') if trace else tr('屬性'),16,INK,True,anchor='w',padx=16,pady=16)
         if self.sel:
             typ,k=self.sel
             if typ=='node':
@@ -730,15 +768,18 @@ class Studio:
                     self.field('title',tr('標題'),k,1)
                     self.blocks=BlockEditor(p,description(self.d,k),compact=True)
                     self.inputs['description']=self.blocks.text
-            else:
+            elif typ=='edge':
                 a,r,b=self.d['relations'][k]
-                label(p,a[:10]+'  →  '+b[:10],14,TEAL,True,anchor='w',padx=16)
+                self.endpoint_button(p,tr('來源'),a)
+                self.endpoint_button(p,tr('目標'),b)
                 self.field('name',tr('關係名稱   Relation'),r,2)
+            else:
+                self.render_trace(p,k)
         if self.inputs:
             if 'description' in self.inputs:
                 actions=row(p,side='bottom',fill='x',padx=12,pady=10)
                 button(actions,tr('套用變更'),self.apply,TEAL,WHITE)
-                button(actions,tr('刪除節點'),self.remove,WHITE,'#b74147','right')
+                button(actions,tr('刪除節點'),self.remove,WHITE,ui.DANGER,'right')
                 bar=row(p,fill='x',padx=12,pady=(12,4))
                 button(bar,tr('＋ 區塊'),self.blocks.menu,BG,TEAL)
                 button(bar,'B',lambda:self.blocks.inline('**'),WHITE,INK)
@@ -746,14 +787,56 @@ class Studio:
                 self.blocks.pack(fill='both',expand=True,padx=6)
             else:
                 button(p,tr('套用變更'),self.apply,TEAL,WHITE,'top',fill='x',padx=16,pady=12)
-                button(p,tr('刪除連線'),self.remove,WHITE,'#b74147','top',fill='x',padx=16)
-        else:
+                button(p,tr('刪除連線'),self.remove,WHITE,ui.DANGER,'top',fill='x',padx=16)
+        elif not trace:
             if self.d.get('summary'):
                 label(p,self.d['project'],15,TEAL,True,anchor='w',padx=16,pady=6)
                 label(p,self.d['summary'],14,INK,anchor='w',padx=16,pady=8).config(wraplength=214,justify='left')
             label(p,tr('從左側加入實體，接著從\nSTART 右側的圓點拉出連線。\n\n點選線上的名稱可編輯關係。'),13,MUTED,anchor='w',padx=16,pady=16).config(justify='left')
-        self.draw()
+        if changed_scope:
+            viewport=self.viewports.get(self.scope)
+            if viewport is None:self.fit()
+            else:
+                self.z,self.ox,self.oy=viewport
+                self.draw()
+        else:self.draw()
         self.refresh_description()
+
+    def endpoint_button(self,parent,role,key):
+        control=button(parent,role+'  ›  '+key,lambda:self.locate_node(key),BG,TEAL,
+                       'top',fill='x',padx=16,pady=(0,4))
+        control.configure(anchor='w',wraplength=260,justify='left')
+
+    def render_trace(self,parent,key):
+        source,target,kind=key
+        def title(endpoint):
+            typ,_,name=endpoint.partition(':')
+            return name.rsplit('/',1)[-1] if typ=='folder' else name
+        label(parent,title(source)+'  →  '+title(target),16,INK,True,padx=16,anchor='w').configure(
+            wraplength=270,justify='left')
+        members=self.trace_links[key]
+        category=tr('程式引用' if kind=='import' else '人工關係')
+        label(parent,category+'  ·  '+str(len(members)),13,MUTED,padx=16,pady=(5,8),anchor='w')
+        label(parent,tr('點選來源或目標可跳至節點。'),12,MUTED,padx=16,pady=(0,10),anchor='w')
+        panel=row(parent,fill='both',expand=True,padx=14,pady=(0,14))
+        tree=ttk.Treeview(panel,show='tree',style='AIL.Treeview',selectmode='browse')
+        tree.column('#0',width=252)
+        scroll=ttk.Scrollbar(panel,command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y')
+        tree.pack(side='left',fill='both',expand=True)
+        targets={}
+        for a,relation,b in members:
+            branch=tree.insert('','end',text=relation,open=True)
+            for role,node in [(tr('來源'),a),(tr('目標'),b)]:
+                targets[tree.insert(branch,'end',text=role+'  ›  '+node)]=node
+        def jump(event):
+            item=tree.identify_row(event.y) if event.type==tk.EventType.ButtonRelease else tree.focus()
+            if item in targets:
+                self.locate_node(targets[item])
+                return 'break'
+        tree.bind('<ButtonRelease-1>',jump)
+        tree.bind('<Return>',jump)
 
     def set_shape(self,shape):
         self.sync()
@@ -765,8 +848,8 @@ class Studio:
 
     def field(self,key,title,value,h):
         label(self.side,title,13,MUTED,True,anchor='w',padx=16,pady=(13,5))
-        w=tk.Text(self.side,height=h,width=15,font=font(14),relief='flat',bg=BG,fg=INK,
-                  padx=8,pady=6,highlightthickness=1,highlightbackground=LINE,highlightcolor=TEAL,wrap='word',undo=True)
+        w=tk.Text(self.side,height=h,width=15,font=font(14),relief='flat',bg=color(BG),fg=color(INK),
+                  padx=8,pady=6,highlightthickness=1,insertbackground=color(INK),selectbackground=color(ui.SELECTION),selectforeground=color(INK),highlightbackground=color(LINE),highlightcolor=color(TEAL),wrap='word',undo=True)
         w.pack(fill='x',padx=16)
         w.insert('1.0',value)
         self.inputs[key]=w
@@ -776,36 +859,63 @@ class Studio:
         self.sel=None
         self.scope=path
         self.refresh()
-        self.fit()
+
+    def render_breadcrumbs(self):
+        if self.breadcrumb_scope==self.scope:return
+        self.breadcrumb_scope=self.scope
+        for widget in self.breadcrumbs.winfo_children():widget.destroy()
+        paths=[('',tr('總覽'))]
+        if self.scope is None:paths.append((None,tr('全部節點')))
+        elif self.scope:
+            parts=self.scope.split('/')
+            paths.extend(('/'.join(parts[:i+1]),name) for i,name in enumerate(parts))
+        self.breadcrumb_buttons={}
+        hidden=paths[1:-2] if len(paths)>4 else []
+        for i,(path,name) in enumerate(paths[:1]+paths[1+len(hidden):]):
+            if i:
+                label(self.breadcrumbs,'›',14,MUTED,side='left')
+            if i==1 and hidden:
+                def more():
+                    menu=ui.Menu(overflow)
+                    for destination,_ in hidden:
+                        menu.add_command(label=destination,command=lambda p=destination:self.navigate(p))
+                    menu.tk_popup(overflow.winfo_rootx(),overflow.winfo_rooty()+overflow.winfo_height())
+                overflow=button(self.breadcrumbs,'…',more,fg=TEAL)
+                label(self.breadcrumbs,'›',14,MUTED,side='left')
+            short=name[:10]+'…' if len(name)>10 else name
+            if path==self.scope:
+                label(self.breadcrumbs,short,13,INK,True,side='left',padx=8)
+            else:
+                self.breadcrumb_buttons[path]=button(self.breadcrumbs,short,
+                                                      lambda path=path:self.navigate(path),fg=TEAL)
 
     def prepare_level(self):
-        self.up.config(state='normal' if self.scope else 'disabled')
+        self.render_breadcrumbs()
         self.cards={}
         self.links=[]
+        self.trace_links={}
         self.overview_positions={}
         self.overview_routes=[]
         if self.scope is None:
             self.visible=self.d['entities']
-            self.location.config(text=tr('全部節點'))
             return
-        view=level_graph(self.d,self.scope)
-        self.location.config(text=f"L{view['level']}  "+(self.scope or 'Overview'))
+        view=level_graph(self.d,self.scope,include_members=True)
         self.visible=dict.fromkeys(view['nodes'])
         self.links=view['edges']
+        self.trace_links={(edge['source'],edge['target'],edge['kind']):edge['members']
+                          for edge in self.links}
         if self.scope=='' and view['folders']:
             nodes=['node:'+k for k in self.visible]
             folders=['folder:'+item['path'] for item in view['folders']]
-            edges=[(e['source'],e['target'],e['kind'],None) for e in self.links
-                   if e['source'].startswith('folder:') or e['target'].startswith('folder:')]
-            for kind,relations in [('relation',self.d['relations']),
-                                   ('import',code_map.edges(self.d) if 'code_map' in self.d else [])]:
-                edges.extend(('node:'+a,'node:'+b,kind,i if kind=='relation' else None)
-                             for i,(a,_,b) in enumerate(relations) if a in self.visible and b in self.visible)
+            edges=[(a,b,kind,('trace',(a,b,kind))) for a,b,kind in self.trace_links
+                   if a.startswith('folder:') or b.startswith('folder:') or kind=='import']
+            edges.extend(('node:'+a,'node:'+b,'relation',('edge',i))
+                         for i,(a,_,b) in enumerate(self.d['relations']) if a in self.visible and b in self.visible)
             positions,routes=arrange(nodes+folders,[(a,b) for a,b,_,_ in edges],W,H)
             self.overview_positions={k:positions['node:'+k] for k in self.visible}
             self.cards={item['path']:(*positions['folder:'+item['path']],item['count'])
                         for item in view['folders']}
-            self.overview_routes=[(route,kind,index) for route,(_,_,kind,index) in zip(routes,edges)]
+            self.overview_routes=[(route,kind,selection) for route,(_,_,kind,selection) in zip(routes,edges)]
             self.links=[]
             return
         positions=[self.d['entities'][k][:2] for k in self.visible]
@@ -833,15 +943,34 @@ class Studio:
         self.edges={}
         self.percent.config(text=f'{z:.0%}')
         step=max(20,round(26*z))
-        for x in range(int(self.ox)%step,c.winfo_width(),step):
-            c.create_line(x,int(self.oy)%step,x,c.winfo_height(),dash=(1,step-1),fill='#c5d2df',width=2)
+        size=(c.winfo_width()+step,c.winfo_height()+step)
+        grid_key=(size,step,ui.name)
+        if self.grid_image is None or self.grid_key!=grid_key:
+            tile=tk.PhotoImage(master=c,width=step,height=step)
+            tile.put(color(BG),to=(0,0,step,step))
+            tile.put(color(ui.GRID),to=(0,0,2,2))
+            self.grid_image=tk.PhotoImage(master=c,width=size[0],height=size[1])
+            c.tk.call(str(self.grid_image),'copy',str(tile),'-to',0,0,*size)
+            self.grid_key=grid_key
+        c.create_image(int(self.ox)%step-step,int(self.oy)%step-step,image=self.grid_image,anchor='nw')
         w,h=W*z,H*z
-        for route,kind,index in self.overview_routes:
+        badges=[]
+        for route,kind,selection in self.overview_routes:
             points=[coordinate for x,y in route for coordinate in (self.ox+x*z,self.oy+y*z)]
-            active=index is not None and self.sel==('edge',index)
-            line=c.create_line(*points,width=2,fill=TEAL if active else '#7087a4',
+            active=self.sel==selection
+            line=c.create_line(*points,width=3 if active else 2,fill=color(TEAL if active else ui.EDGE),
                                arrow='last',dash=(5,3) if kind=='import' else ())
-            if index is not None:self.edges[line]=index
+            self.edges[line]=selection
+            if selection[0]=='trace':
+                count=len(self.trace_links[selection[1]])
+                if count>1 or active:
+                    (a,b),(u,v)=max(zip(route,route[1:]),key=lambda pair:
+                                    abs(pair[0][0]-pair[1][0])+abs(pair[0][1]-pair[1][1]))
+                    badges.append((self.ox+(a+u)*z/2,self.oy+(b+v)*z/2,count,selection))
+        for tx,ty,count,selection in badges:
+            dot=c.create_oval(tx-10,ty-10,tx+10,ty+10,fill=color(WHITE),outline=color(LINE))
+            text=c.create_text(tx,ty,text=str(count),fill=color(TEAL),font=font(11,True))
+            self.edges[dot]=self.edges[text]=selection
         def center(key):
             kind,_,name=key.partition(':')
             if kind=='node':x,y=self.pos(name)
@@ -857,15 +986,19 @@ class Studio:
             dx,dy=u-x,v-y
             scale=max(abs(dx)/w,abs(dy)/h)
             if scale<=1:continue
-            c.create_line(x,y,u-dx/(2*scale),v-dy/(2*scale),arrow='last',
-                          width=2,fill='#7087a4',dash=(5,3) if edge['kind']=='import' else ())
+            selection=('trace',(a,b,edge['kind']))
+            active=self.sel==selection
+            line=c.create_line(x,y,u-dx/(2*scale),v-dy/(2*scale),arrow='last',
+                               width=3 if active else 2,fill=color(TEAL if active else ui.EDGE),
+                               dash=(5,3) if edge['kind']=='import' else ())
+            self.edges[line]=selection
         for path,(u,v,n) in self.cards.items():
             x,y=self.ox+u*z,self.oy+v*z
-            c.create_rectangle(x,y,x+w,y+h,fill='#e4f6f2',outline=TEAL,width=2)
+            c.create_rectangle(x,y,x+w,y+h,fill=color(ui.GROUP),outline=color(LINE),width=2)
             name=path.split('/')[-1]
             c.create_text(x+16*z,y+34*z,text=name[:10]+('…' if len(name)>10 else ''),
-                          anchor='w',font=font(16*z,True),fill=INK)
-            c.create_text(x+16*z,y+74*z,text=tr('節點 ')+str(n)+'   ›',anchor='w',font=font(14*z,True),fill=TEAL)
+                          anchor='w',font=font(16*z,True),fill=color(INK))
+            c.create_text(x+16*z,y+74*z,text=tr('節點 ')+str(n)+'   ›',anchor='w',font=font(14*z,True),fill=color(TEAL))
         outgoing=Counter(a for a,b in set((a,b) for a,_,b in self.d['relations']))
         incoming=Counter(b for a,b in set((a,b) for a,_,b in self.d['relations']))
         architecture='code_map' in self.d
@@ -879,7 +1012,7 @@ class Studio:
             x,y=self.pos(a)
             u,v=self.pos(b)
             x+=w;y+=h/2;v+=h/2
-            col=TEAL if self.sel==('edge',i) else '#7087a4'
+            col=color(TEAL if self.sel==('edge',i) else ui.EDGE)
             m=(x+u)/2;l=(y+v)/2
             if u-x>55*z:
                 pts=[x,y,m,y,m,v,u,v]
@@ -913,15 +1046,19 @@ class Studio:
                     else:
                         row_y=y+(1 if v>=y else -1)*(H/2+15+7*(i%5))*z
                         pts=[left,y,start,y,start,row_y,end,row_y,end,v,right,v]
-                c.create_line(*pts,width=2 if focus else 1.5,fill=(TEAL if a==selected else '#5372be') if focus else '#92a8bf',
+                identity=('node:'+a,'node:'+b,'import')
+                active=self.sel==('trace',identity)
+                line=c.create_line(*pts,width=3 if active else 2 if focus else 1.5,
+                              fill=color(TEAL if active else (TEAL if a==selected else ui.BLUE) if focus else ui.EDGE),
                               dash=(6,3),arrow='last',arrowshape=(9,11,4))
+                if identity in self.trace_links:self.edges[line]=('trace',identity)
                 continue
             line=c.create_line(*pts,width=2,fill=col,arrow='last',arrowshape=(10,12,5))
             text=c.create_text(m,l,text=r[:16],font=font(13*z,True),fill=col)
             left,top,right,bottom=c.bbox(text)
-            back=c.create_rectangle(left-5,top-3,right+5,bottom+3,fill=WHITE,outline=LINE)
+            back=c.create_rectangle(left-5,top-3,right+5,bottom+3,fill=color(WHITE),outline=color(LINE))
             c.tag_raise(text)
-            for part in (line,text,back):self.edges[part]=i
+            for part in (line,text,back):self.edges[part]=('edge',i)
         modules={title:self.d['code_map']['files'][path] for path,title in code_map.mapped(self.d).items()} if architecture else {}
         for k in self.visible:
             _,_,fields,rules=self.d['entities'][k]
@@ -929,10 +1066,8 @@ class Studio:
             if x+w<-15 or y+h<0 or x>c.winfo_width()+15 or y>c.winfo_height():continue
             start=k==self.d.get('start')
             active=self.sel==('node',k)
-            kind=self.d.get('kinds',{}).get(k,'Entity')
             shape='terminator' if start else self.d.get('shapes',{}).get(k,'process')
-            icon,_,color=types().get(kind,types()['Entity'])
-            if start:color='#99f3ce'
+            node_ink=color(ui.ON_ACTION if start else ui.BLUE)
             def box(dx,dy,fill,outline):
                 X,Y=x+dx,y+dy
                 if shape=='decision':
@@ -954,8 +1089,8 @@ class Studio:
                 rad=14*z
                 c.create_polygon(X+rad,Y,X+w-rad,Y,X+w,Y,X+w,Y+rad,X+w,Y+h-rad,X+w,Y+h,X+w-rad,Y+h,
                                  X+rad,Y+h,X,Y+h,X,Y+h-rad,X,Y+rad,X,Y,smooth=True,fill=fill,outline=outline,width=2)
-            box(1,4,'#e2e9f1','#e2e9f1')
-            box(0,0,'#104c46' if start else WHITE,TEAL if active else LINE)
+            box(1,3,color(ui.SHADOW),color(ui.SHADOW))
+            box(0,0,color(ui.START if start else WHITE),color(TEAL if active else LINE))
             def txt(a,b,t,f,size,bold=False):
                 centered=shape in ('decision','terminator')
                 c.create_text(x+w/2 if centered else x+a*z,y+b*z,text=t,
@@ -963,29 +1098,29 @@ class Studio:
             badges=(['START'] if start else [])+([tr('等全部')] if incoming[k]>1 else [])+([tr('平行 ')+str(outgoing[k])] if outgoing[k]>1 else [])
             if architecture:
                 badges=['架構索引' if start else '已移除' if modules.get(k,{}).get('missing') else self.d.get('node_dirs',{}).get(k,'模組')]
-            if shape!='decision':txt(28 if shape=='data' else 16,21,'  /  '.join(badges) or 'ENTITY',color,12,True)
-            txt(28 if shape=='data' else 16,52 if shape=='decision' else 49,k[:10 if shape=='decision' else 15],WHITE if start else INK,17,True)
+            if shape!='decision':txt(28 if shape=='data' else 16,21,'  /  '.join(badges) or tr('實體'),node_ink,12,True)
+            txt(28 if shape=='data' else 16,52 if shape=='decision' else 49,k[:10 if shape=='decision' else 15],color(ui.ON_ACTION if start else INK),17,True)
             desc=self.d['project'] if start else description(self.d,k).strip() or tr('點選編輯敘述')
             if k in modules:
                 info=modules[k]
                 desc=f"{len(info['symbols'])} 介面 · {len(info['refs'])} 引用"
             snippet=re.sub(r'^#{1,6}\s+','',desc.splitlines()[0])
             if shape not in ('decision','document'):
-                txt(28 if shape=='data' else 16,77,snippet[:12],color if start else MUTED,13)
+                txt(28 if shape=='data' else 16,77,snippet[:12],color(ui.ON_ACTION if start else MUTED),13)
             cy=y+h/2
-            if not start:c.create_oval(x-5,cy-5,x+5,cy+5,fill=WHITE,outline='#8397ad',width=2)
+            if not start:c.create_oval(x-5,cy-5,x+5,cy+5,fill=color(WHITE),outline=color(ui.EDGE),width=2)
             for branch,(px,py) in self.output_ports(k).items():
-                c.create_oval(px-7,py-7,px+7,py+7,fill=TEAL,outline=WHITE,width=2)
+                c.create_oval(px-7,py-7,px+7,py+7,fill=color(TEAL),outline=color(WHITE),width=2)
                 if branch:
                     is_yes=branch=='yes'
                     c.create_text(px-19*z if is_yes else px+13*z,
                                   py-15*z if is_yes else py+10*z,
-                                  text=tr('是' if is_yes else '否'),fill=TEAL,
+                                  text=tr('是' if is_yes else '否'),fill=color(TEAL),
                                   anchor='e' if is_yes else 'w',font=font(12*z,True))
         if self.drag and self.drag[0]=='wire':
             _,a,branch,u,v=self.drag
             x,y=self.output_ports(a)[branch]
-            c.create_line(x,y,u,v,fill=TEAL,width=2,dash=(6,3),arrow='last')
+            c.create_line(x,y,u,v,fill=color(TEAL),width=2,dash=(6,3),arrow='last')
 
     def hit(self,e):
         for k in reversed(self.visible):
@@ -1001,6 +1136,25 @@ class Studio:
             return
         self.read_description()
         return 'break'
+
+    def connection_at(self,x,y):
+        def distance(item):
+            if self.c.type(item)!='line':
+                left,top,right,bottom=self.c.bbox(item)
+                return max(left-x,0,x-right)**2+max(top-y,0,y-bottom)**2
+            coords=self.c.coords(item)
+            nearest=float('inf')
+            for i in range(0,len(coords)-2,2):
+                a,b,u,v=coords[i:i+4]
+                dx,dy=u-a,v-b
+                length=dx*dx+dy*dy
+                t=max(0,min(1,((x-a)*dx+(y-b)*dy)/length)) if length else 0
+                nearest=min(nearest,(x-a-t*dx)**2+(y-b-t*dy)**2)
+            return nearest
+
+        candidates=[item for item in reversed(self.c.find_overlapping(x-5,y-5,x+5,y+5))
+                    if item in self.edges]
+        if candidates:return self.edges[min(candidates,key=distance)]
 
     def press(self,e):
         self.sync()
@@ -1025,11 +1179,11 @@ class Studio:
             x,y=self.pos(k)
             if k not in self.overview_positions:self.drag=('node',k,e.x-x,e.y-y,False)
             return
-        for item in reversed(self.c.find_overlapping(e.x-4,e.y-4,e.x+4,e.y+4)):
-            if item in self.edges:
-                self.sel=('edge',self.edges[item])
-                self.refresh()
-                return
+        connection=self.connection_at(e.x,e.y)
+        if connection:
+            self.sel=connection
+            self.refresh()
+            return
         self.sel=None
         self.refresh()
         self.drag=('pan',e.x-self.ox,e.y-self.oy)
@@ -1097,7 +1251,7 @@ class Studio:
         if min(x,y)<0 or x+W*self.z>self.c.winfo_width() or y+H*self.z>self.c.winfo_height():self.fit()
 
     def remove(self):
-        if not self.sel:return
+        if not self.sel or self.sel[0]=='trace':return
         self.sync()
         t,k=self.sel
         if t=='node' and k==self.d.get('start'):return
@@ -1133,7 +1287,7 @@ class Studio:
 
     def add_folder(self):
         parent=self.current_folder()
-        name=sd.askstring(tr('＋ 資料夾'),(parent or tr('根目錄'))+' /',parent=self.r)
+        name=msg.askstring(tr('＋ 資料夾'),(parent or tr('根目錄'))+' /',parent=self.r)
         if name is None:return
         dest=posixpath.join(parent,name)
         try:
@@ -1168,7 +1322,7 @@ class Studio:
             self.refresh()
             self.fit()
         if hasattr(self.tree,'popup'):self.tree.popup.destroy()
-        menu=self.tree.popup=tk.Menu(self.tree,tearoff=False)
+        menu=self.tree.popup=ui.Menu(self.tree)
         for f in ['',*sorted(self.d.get('folders',[]))]:
             menu.add_command(label=f or tr('根目錄'),command=lambda dest=f:move(dest))
         menu.tk_popup(*self.r.winfo_pointerxy())
@@ -1194,10 +1348,13 @@ class Studio:
         if self.sel==('node',k):return
         self.sync()
         self.sel=('node',k)
-        x,y=self.pos(k)
-        self.ox+=self.c.winfo_width()/2-x-W*self.z/2
-        self.oy+=self.c.winfo_height()/2-y-H*self.z/2
         self.refresh()
+        x,y=self.pos(k)
+        width,height=self.c.winfo_width(),self.c.winfo_height()
+        if x<0 or x+W*self.z>width or y<0 or y+H*self.z>height:
+            self.ox+=width/2-x-W*self.z/2
+            self.oy+=height/2-y-H*self.z/2
+            self.draw()
 
     def zoom(self,f,x=None,y=None):
         if x is None:x,y=self.c.winfo_width()/2,self.c.winfo_height()/2
@@ -1241,6 +1398,8 @@ class Studio:
         self.history.clear()
         self.future.clear()
         self.scope=''
+        self.rendered_scope=''
+        self.viewports.clear()
         self.tree.delete(*self.tree.get_children())
         self.sel=('node',d['start']) if d.get('start') else None
         self.refresh()
@@ -1282,9 +1441,8 @@ class Studio:
             except Exception as ex:msg.showerror(tr('無法開啟'),str(ex))
         btn=self.directory_button
         if hasattr(btn,'popup'):btn.popup.destroy()
-        menu=btn.popup=tk.Menu(btn,tearoff=False)
+        menu=btn.popup=ui.Menu(btn)
         menu.add_command(label=tr('匯入既有程式專案'),command=self.import_source)
-        menu.add_separator()
         menu.add_command(label=tr('依目錄分類'),command=lambda:choose(False))
         menu.add_command(label=tr('依副檔名分類'),command=lambda:choose(True))
         menu.tk_popup(btn.winfo_rootx(),btn.winfo_rooty()+btn.winfo_height())
@@ -1292,7 +1450,7 @@ class Studio:
     def open(self,new=False):
         try:
             if new:
-                name=sd.askstring(tr('新增專案'),tr('專案名稱'))
+                name=msg.askstring(tr('新增專案'),tr('專案名稱'))
                 if name is not None:self.change(project(name))
             else:
                 p=fd.askopenfilename(filetypes=[('AIL','*.ail')])
@@ -1302,7 +1460,7 @@ class Studio:
         except Exception as ex:msg.showerror(tr('無法開啟'),str(ex))
 
     def export_menu(self):
-        menu=tk.Menu(self.r,tearoff=False)
+        menu=ui.Menu(self.export_btn)
         menu.add_command(label=tr('單檔 · 完整規格 Markdown'),command=lambda:self.save(True,True))
         menu.add_command(label=tr('分檔 · 索引與節點 Markdown'),command=self.split)
         menu.tk_popup(self.export_btn.winfo_rootx(),self.export_btn.winfo_rooty()+self.export_btn.winfo_height())
@@ -1328,7 +1486,7 @@ class Studio:
     def read_description(self):
         self.sync()
         if self.description_window is None or not self.description_window.winfo_exists():
-            win=self.description_window=tk.Toplevel(self.r,bg=BG)
+            win=self.description_window=ui.window(self.r,BG)
             width=min(560,win.winfo_screenwidth())
             x=win.winfo_screenwidth()-width
             win.geometry(f'{width}x620+{x}+80')
@@ -1385,7 +1543,7 @@ class Studio:
         self.document(str(path),body,note,update,path)
 
     def document(self,title,body,initial,update,path=None):
-        win=tk.Toplevel(self.r,bg=BG)
+        win=ui.window(self.r,BG)
         win.title(title)
         win.geometry(f'{min(900,win.winfo_screenwidth()-60)}x{min(780,win.winfo_screenheight()-100)}')
         win.minsize(620,450)
@@ -1491,7 +1649,9 @@ if __name__=='__main__':
         from ail_mcp import run
         run(sys.argv[2:])
         sys.exit(0)
-    if '--smoke-test' not in sys.argv:language.load()
+    if '--smoke-test' not in sys.argv:
+        language.load()
+        ui.load()
     root=tk.Tk()
     app=Studio(root)
     if '--smoke-test' in sys.argv:
@@ -1581,6 +1741,12 @@ if __name__=='__main__':
         app.press(point('Reject'))
         app.release(point('Reject'))
         assert app.description_window is reader and reader.title().startswith('Reject')
+        app.inputs['description'].insert('end','draft')
+        for theme in ('dark','light'):
+            app.switch_theme(persist=False)
+            assert ui.name==theme and app.c['bg']==color(BG)
+            assert app.description_reader.text['bg']==color(WHITE)
+            assert app.inputs['description'].get('1.0','end-1c')=='draft'
         root.destroy()
     else:root.mainloop()
 
