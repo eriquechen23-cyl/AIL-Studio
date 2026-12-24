@@ -286,7 +286,7 @@ class HTTPService:
         access=AccessScope(projects or ROOT,
                            Path(settings.canvas).resolve() if settings.canvas else None,
                            Path(settings.source).resolve() if settings.source else None)
-        mcp=make_server(access,streamable_http_path=settings.endpoint,json_response=True,stateless_http=True,
+        mcp=make_server(access,streamable_http_path=settings.endpoint,json_response=False,stateless_http=True,
                         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
                                                                      allowed_hosts=sorted(hosts),
                                                                      allowed_origins=sorted(origins)))

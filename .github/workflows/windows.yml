@@ -33,13 +33,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/AIL-Studio.exe --generate-notes --draft
-      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.17.0 alpha 1'
+      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.18.0 alpha 1'
         env:
           GH_TOKEN: ${{ github.token }}
         name: Publish Windows x64 preview
         run: |
           $hash = (Get-FileHash dist/AIL-Studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Built SHA256 $hash"
-          gh release create v0.17.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.17.0 alpha 1 · Native Streamable HTTP MCP" --notes "Windows x64 · 未簽章預覽版，免安裝 Python。新增原生 Streamable HTTP MCP，與既有 stdio 共用六個工具。HTTP 預設關閉並綁定 localhost。遠端連線須明確啟用並使用 Bearer Token，可設定來源 IP 白名單及 HTTPS。從 MCP 設定管理啟停與自動啟動，README 提供 n8n 串接說明。SHA256 $hash"
+          gh release create v0.18.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.18.0 alpha 1 · MCP Agent Feedback" --notes "Windows x64 · 未簽章預覽版。六個工具新增六項結構化回饋、寫入回讀驗證、進度通知、ail://agent/state 和 reflect_ail。HTTP 用戶端需支援 SSE。歷史紀錄由同一伺服器共用，重啟後清空。SHA256 $hash"
     permissions:
       contents: write

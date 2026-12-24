@@ -1,5 +1,6 @@
 """Native Streamable HTTP integration against a disposable project directory."""
 import asyncio
+from check_feedback import check_feedback
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
@@ -63,7 +64,8 @@ def check_tls(base,root):
         with httpx.Client(verify=context,trust_env=False,timeout=5) as client:
             reply=client.post(settings.url,headers={'Accept':'application/json, text/event-stream'},
                               json={'jsonrpc':'2.0','id':1,'method':'ping'})
-            assert reply.status_code==200 and reply.json()['result']=={}
+            assert reply.status_code==200 and any(
+                json.loads(line[5:]).get('result') == {} for line in reply.iter_lines() if line.startswith('data:'))
     finally:
         service.stop()
         if service.thread:service.thread.join(12)
@@ -75,6 +77,7 @@ async def use_tools(url,token,private,shared):
         async with streamable_http_client(url,http_client=http) as (rx,tx,_):
             async with ClientSession(rx,tx) as client:
                 await client.initialize()
+                await check_feedback(client)
                 tools=await client.list_tools()
                 assert {tool.name for tool in tools.tools}=={
                     'plan_ail','list_ail','read_ail','browse_ail','update_ail','import_code_project'}
@@ -164,7 +167,8 @@ def main(base):
             reply=client.post(settings.url,headers={**headers,'Host':'ail.example.test',
                                                      'Accept':'application/json, text/event-stream'},
                               json={'jsonrpc':'2.0','id':1,'method':'ping'})
-            assert reply.status_code==200 and reply.json()['result']=={}
+            assert reply.status_code==200 and any(
+                json.loads(line[5:]).get('result') == {} for line in reply.iter_lines() if line.startswith('data:'))
     finally:
         for entry in (competing,service):
             entry.stop()

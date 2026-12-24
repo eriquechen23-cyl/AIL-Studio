@@ -1,5 +1,6 @@
 """Exercise the source or packaged server against a disposable project directory."""
 import asyncio
+from check_feedback import check_feedback
 import json
 import sys
 from pathlib import Path
@@ -101,7 +102,8 @@ async def check_live(client,canvas):
         assert old.is_file() and '稽核' not in canvas.read_text(encoding='utf8')
         result=await call('update_ail',**args)
         assert (await call('browse_ail',canvas=path,folder='開發'))['description']=='前端、後端與串接工作。'
-        assert (await client.call_tool('update_ail',args)).isError
+        conflict = await client.call_tool('update_ail',args)
+        assert conflict.isError and 'read_ail' in conflict.structuredContent['reflection']['suggestion']
         await asyncio.sleep(.8)
         root.update()
         assert app.sel==('node','庫存 API') and app.blocks.value()=='## 查詢庫存'
@@ -144,6 +146,7 @@ async def main(root):
     async with stdio_client(params) as pipes:
         async with ClientSession(*pipes) as client:
             await client.initialize()
+            await check_feedback(client)
             assert (await client.call_tool('read_ail',dict(canvas=str(private)))).isError
             assert not (await client.call_tool('read_ail',dict(canvas=str(shared)))).isError
             async def run_tool(name,**kw):
@@ -166,6 +169,7 @@ async def main(root):
                 assert not result.isError, result.content
                 data = json.loads(result.content[0].text)
                 assert data['created'] == create
+                assert data['reflection']['state']['mode'] == ('write' if create else 'preview')
                 canvas = Path(data['canvas'])
                 assert canvas.parent.parent == root and canvas.exists() == create
                 print(data['canvas'], create)
