@@ -1,5 +1,7 @@
 # AIL Studio
 
+**[下載 Windows x64 整合包 AIL-Codex.zip](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.1-alpha.1/AIL-Codex.zip)** · [在其他電腦安裝及更新 SKILL](#codex-skill)
+
 **把現有程式碼轉成可編輯的架構圖與技術文件。** 程式變更後，按一次「更新程式架構」即可重新分析異動檔案，保留節點位置、分類和人工筆記。
 
 **[下載 Windows x64 EXE · v0.18.1-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.1-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.18.1-alpha.1)
@@ -56,7 +58,33 @@ python app/code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --refres
 
 ## 用 AI 建立新專案
 
+<a id="codex-skill"></a>
+
+### 在其他電腦安裝 AIL Studio 與 Codex Skill
+
+1. 在新電腦安裝並登入 Codex CLI，在 PowerShell 執行 `codex plugin --help`，確認有 `add` 和 `marketplace`。若沒有，請先更新 CLI。
+2. 下載 [AIL-Codex.zip](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.18.1-alpha.1/AIL-Codex.zip)，完整解壓到固定位置，例如 `C:\Tools\AIL Studio`。保留 `codex-local\.agents` 和 EXE。請勿在 ZIP 內直接執行。
+3. 雙擊 `Install-AIL-Codex.cmd`。它會為目前使用者安裝 `ail-studio@ail-local`，若尚未設定同名 MCP，也會註冊該資料夾的 EXE。已有 MCP 時請用 `codex mcp get ail-studio` 核對路徑，必要時依下節更新。無須複製舊電腦的帳號或設定。
+4. 重啟 Codex，在任一專案的新對話輸入「用 AIL Studio 畫流程架構圖，先只預覽」。確認有分層、模組輸入與輸出、主流程和分支後，再說「建立新畫布並回讀驗證」。
+
+#### 只更新 SKILL
+
+整合包是發布時的快照。要取得 main 最新的 [SKILL.md](codex-local/plugins/ail-studio/skills/ail-studio/SKILL.md)，在每台電腦的安裝資料夾開啟 PowerShell，執行下列指令。若有自行修改，先另外備份，更新會覆蓋該檔。
+
+```powershell
+$skill = '.\codex-local\plugins\ail-studio\skills\ail-studio\SKILL.md'
+if (!(Test-Path $skill)) { throw '請先切換至 AIL Studio 安裝資料夾' }
+Invoke-WebRequest 'https://raw.githubusercontent.com/eriquechen23-cyl/AIL-Studio/main/codex-local/plugins/ail-studio/skills/ail-studio/SKILL.md' -OutFile "$skill.new" -ErrorAction Stop
+if (!(Select-String -LiteralPath "$skill.new" -Pattern '^name: ail-studio$' -Quiet)) { throw '請檢查下載內容' }
+Move-Item -LiteralPath "$skill.new" -Destination $skill -Force -ErrorAction Stop
+.\Install-AIL-Codex.cmd
+```
+
+使用 Git 管理安裝目錄時，可改在專案根目錄執行 `git pull --ff-only` 後重跑 `.\Install-AIL-Codex.cmd`。更新後重啟 Codex，開新對話重試上面的預覽。請保留原安裝路徑，避免直接修改 Codex 快取。若要連 EXE 一起更新，請關閉 AIL Studio 和 Codex，將新版整合包解壓至原位置後重跑腳本。
+
 ### 連接 Codex 或其他支援 stdio 的 AI 用戶端
+
+要在不同專案自動套用「用 AIL Studio 畫流程架構圖」，請參閱 [Windows 跨電腦安裝與驗證](AIL-Codex.md)。技能原始檔位於 [SKILL.md](codex-local/plugins/ail-studio/skills/ail-studio/SKILL.md)。
 
 1. 將 **AIL-Studio.exe** 放到固定位置，例如 <code>C:/Tools/AIL-Studio.exe</code>。雙擊開啟，在上方按「MCP」。
 2. Codex 使用者按「複製 Codex 設定」，加入使用者設定檔 <code>~/.codex/config.toml</code>，保留既有設定。已有同名區段時更新該段即可。[Codex MCP 設定說明](https://developers.openai.com/codex/mcp/)
