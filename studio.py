@@ -2067,7 +2067,10 @@ if __name__=='__main__':
                             headers={'Authorization':'Bearer '+settings.token,
                                      'Accept':'application/json, text/event-stream'},
                             json={'jsonrpc':'2.0','id':1,'method':'tools/list'})
-                        assert response.status_code==200 and len(response.json()['result']['tools'])==6
+                        assert response.status_code==200
+                        events=(json.loads(line[5:]) for line in response.iter_lines() if line.startswith('data:'))
+                        reply=next(event for event in events if event.get('id')==1)
+                        assert len(reply['result']['tools'])==6
                 finally:
                     app.saved=deepcopy(app.d)
                     app.close()
