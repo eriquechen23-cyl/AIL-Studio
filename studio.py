@@ -345,6 +345,32 @@ def button(p,t,fn,bg=WHITE,fg=INK,side='left',**opts):
     b.bind('<Leave>',lambda e:b.configure(bg=bg))
     return b
 
+def level_graph(d,path=''):
+    """Project each descendant onto its first visible folder or direct node."""
+    if path and path not in d.get('folders',[]):raise ValueError('Unknown folder: '+path)
+    prefix=path+'/' if path else ''
+    groups={f:0 for f in d.get('folders',[]) if f.rpartition('/')[0]==path}
+    owners={}
+    direct=[]
+    for k in d['entities']:
+        dest=d.get('node_dirs',{}).get(k,'')
+        if dest==path:
+            direct.append(k)
+            owners[k]='node:'+k
+        elif dest.startswith(prefix):
+            child=prefix+dest[len(prefix):].split('/')[0]
+            groups[child]+=1
+            owners[k]='folder:'+child
+    counts=Counter()
+    for kind,edges in [('relation',d['relations']),('import',code_map.edges(d) if 'code_map' in d else [])]:
+        for a,_,b in edges:
+            if a in owners and b in owners and owners[a]!=owners[b]:
+                counts[owners[a],owners[b],kind]+=1
+    return dict(path=path,level=len(path.split('/')) if path else 0,
+                parent=path.rpartition('/')[0] if path else None,
+                folders=[dict(path=f,count=n) for f,n in groups.items()],nodes=direct,
+                edges=[dict(source=a,target=b,kind=t,count=n) for (a,b,t),n in counts.items()])
+
 class Studio:
     def __init__(self,r):
         self.r=r
@@ -365,6 +391,7 @@ class Studio:
         self.z=1
         self.ox=self.oy=0
         self.drag=None
+        self.scope=''
         self.sel=('node','START')
         self.inputs={}
         self.build()
@@ -441,6 +468,11 @@ class Studio:
         self.percent=label(top,'100%',12,MUTED,True,side='right')
         button(top,'－',lambda:self.zoom(1/1.16),side='right')
         self.tip=label(mid,'',12,MUTED,side='bottom',fill='x',padx=12,pady=8)
+        nav=row(mid,fill='x')
+        button(nav,tr('總覽'),lambda:self.navigate(''),fg=TEAL)
+        self.up=button(nav,tr('上一層'),lambda:self.navigate(self.scope.rpartition('/')[0]))
+        button(nav,tr('全部節點'),lambda:self.navigate(None),side='right')
+        self.location=label(nav,'',12,MUTED,side='left')
         self.c=tk.Canvas(mid,highlightthickness=0,bg=BG,takefocus=True)
         self.c.pack(fill='both',expand=True)
         for key,fn in [('<Configure>',self.draw),('<Button-1>',self.press),('<B1-Motion>',self.move),
@@ -551,13 +583,14 @@ class Studio:
             ident=self.d['file_ids'].get(old)
             selected=next((k for k,v in ids.items() if v==ident),old if old in ids else None)
         if self.d!=incoming:self.mark()
+        previous=(self.scope,self.cards)
         self.d=incoming
         self.saved=deepcopy(incoming)
         self.disk_revision=revision
         self.sel=('node',selected) if selected else None
         self.refresh()
-        if any(not (0<=self.pos(k)[0]<=self.c.winfo_width()-W*self.z and
-                    0<=self.pos(k)[1]<=self.c.winfo_height()-H*self.z) for k in incoming['entities']):
+        if previous!=(self.scope,self.cards) or any(not (0<=self.pos(k)[0]<=self.c.winfo_width()-W*self.z and
+                    0<=self.pos(k)[1]<=self.c.winfo_height()-H*self.z) for k in self.visible):
             self.fit()
         self.reload_btn.config(text=tr('同步'))
         self.tip.config(text=tr('已同步外部變更'))
@@ -619,6 +652,7 @@ class Studio:
             self.d=src.pop()
             self.sel=None
             self.refresh()
+            self.fit()
 
     def sync(self):
         if not self.inputs:return
@@ -648,6 +682,10 @@ class Studio:
 
     def refresh(self):
         self.drag=None
+        if self.scope and self.scope not in self.d.get('folders',[]):self.scope=''
+        if self.scope is not None and self.sel and self.sel[0]=='node':
+            self.scope=self.d.get('node_dirs',{}).get(self.sel[1],'')
+        self.prepare_level()
         self.inputs={}
         for w in self.side.winfo_children():w.destroy()
         p=self.side
@@ -708,6 +746,33 @@ class Studio:
         w.insert('1.0',value)
         self.inputs[key]=w
 
+    def navigate(self,path):
+        self.sync()
+        self.sel=None
+        self.scope=path
+        self.refresh()
+        self.fit()
+
+    def prepare_level(self):
+        self.up.config(state='normal' if self.scope else 'disabled')
+        self.cards={}
+        self.links=[]
+        if self.scope is None:
+            self.visible=self.d['entities']
+            self.location.config(text=tr('全部節點'))
+            return
+        view=level_graph(self.d,self.scope)
+        self.location.config(text=f"L{view['level']}  "+(self.scope or 'Overview'))
+        self.visible=dict.fromkeys(view['nodes'])
+        self.links=view['edges']
+        positions=[self.d['entities'][k][:2] for k in self.visible]
+        left=min((x for x,y in positions),default=0)
+        top=min((y for x,y in positions),default=0)
+        cols=max(2,int(len(view['folders'])**.5+.99))
+        rows=(len(view['folders'])+cols-1)//cols
+        for i,item in enumerate(view['folders']):
+            self.cards[item['path']]=(left+i%cols*300,top-(rows-i//cols)*170,item['count'])
+
     def pos(self,k):
         x,y=self.d['entities'][k][:2]
         return self.ox+x*self.z,self.oy+y*self.z
@@ -721,6 +786,30 @@ class Studio:
         for x in range(int(self.ox)%step,c.winfo_width(),step):
             c.create_line(x,int(self.oy)%step,x,c.winfo_height(),dash=(1,step-1),fill='#c5d2df',width=2)
         w,h=W*z,H*z
+        def center(key):
+            kind,_,name=key.partition(':')
+            if kind=='node':x,y=self.pos(name)
+            else:
+                u,v,_=self.cards[name]
+                x,y=self.ox+u*z,self.oy+v*z
+            return x+w/2,y+h/2
+        for edge in self.links:
+            a,b=edge['source'],edge['target']
+            if not (a.startswith('folder:') or b.startswith('folder:')):continue
+            x,y=center(a)
+            u,v=center(b)
+            dx,dy=u-x,v-y
+            scale=max(abs(dx)/w,abs(dy)/h)
+            if scale<=1:continue
+            c.create_line(x,y,u-dx/(2*scale),v-dy/(2*scale),arrow='last',
+                          width=2,fill='#7087a4',dash=(5,3) if edge['kind']=='import' else ())
+        for path,(u,v,n) in self.cards.items():
+            x,y=self.ox+u*z,self.oy+v*z
+            c.create_rectangle(x,y,x+w,y+h,fill='#e4f6f2',outline=TEAL,width=2)
+            name=path.split('/')[-1]
+            c.create_text(x+16*z,y+34*z,text=name[:10]+('…' if len(name)>10 else ''),
+                          anchor='w',font=font(16*z,True),fill=INK)
+            c.create_text(x+16*z,y+74*z,text=tr('節點 ')+str(n)+'   ›',anchor='w',font=font(14*z,True),fill=TEAL)
         outgoing=Counter(a for a,b in set((a,b) for a,_,b in self.d['relations']))
         incoming=Counter(b for a,b in set((a,b) for a,_,b in self.d['relations']))
         architecture='code_map' in self.d
@@ -729,6 +818,7 @@ class Studio:
         if selected in {k for a,_,b in derived for k in (a,b)}:
             derived=[e for e in derived if selected in (e[0],e[2])]
         for i,(a,r,b) in enumerate(self.d['relations']+derived):
+            if a not in self.visible or b not in self.visible:continue
             x,y=self.pos(a)
             u,v=self.pos(b)
             x+=w;y+=h/2;v+=h/2
@@ -765,7 +855,8 @@ class Studio:
             c.tag_raise(text)
             for part in (line,text,back):self.edges[part]=i
         modules={title:self.d['code_map']['files'][path] for path,title in code_map.mapped(self.d).items()} if architecture else {}
-        for k,(_,_,fields,rules) in self.d['entities'].items():
+        for k in self.visible:
+            _,_,fields,rules=self.d['entities'][k]
             x,y=self.pos(k)
             if x+w<-15 or y+h<0 or x>c.winfo_width()+15 or y>c.winfo_height():continue
             start=k==self.d.get('start')
@@ -802,7 +893,7 @@ class Studio:
             c.create_line(x+w,y+h/2,u,v,fill=TEAL,width=2,dash=(6,3),arrow='last')
 
     def hit(self,e):
-        for k in reversed(self.d['entities']):
+        for k in reversed(self.visible):
             x,y=self.pos(k)
             if x-11<=e.x<=x+W*self.z+11 and y<=e.y<=y+H*self.z:
                 return k
@@ -811,6 +902,11 @@ class Studio:
     def press(self,e):
         self.sync()
         self.c.focus_set()
+        for path,(u,v,_) in self.cards.items():
+            x,y=self.ox+u*self.z,self.oy+v*self.z
+            if x<=e.x<=x+W*self.z and y<=e.y<=y+H*self.z:
+                self.navigate(path)
+                return
         k=self.hit(e)
         if k:
             self.sel=('node',k)
@@ -904,11 +1000,12 @@ class Studio:
     def render_tree(self):
         t=self.tree
         folders=['',*sorted(self.d.get('folders',[]))]
-        closed={f for f in folders if t.exists('f'+f) and not t.item('f'+f,'open')}
+        expanded={f for f in folders if t.exists('f'+f) and t.item('f'+f,'open')}
         t.delete(*t.get_children())
         for f in folders:
             parent,_,name=f.rpartition('/')
-            t.insert('f'+parent if f else '','end',iid='f'+f,text=name or tr('根目錄'),open=f not in closed,tags=('folder',))
+            opened=not f or f in expanded or (self.scope or '').startswith(f+'/') or self.scope==f
+            t.insert('f'+parent if f else '','end',iid='f'+f,text=name or tr('根目錄'),open=opened,tags=('folder',))
         self.node_keys={}
         for k,ident in md_ids(self.d).items():
             self.node_keys[ident]=k
@@ -920,7 +1017,7 @@ class Studio:
 
     def current_folder(self):
         selection=self.tree.selection()
-        if not selection:return ''
+        if not selection:return self.scope or ''
         item=selection[0]
         return (item if item.startswith('f') else self.tree.parent(item))[1:]
 
@@ -959,6 +1056,7 @@ class Studio:
             else:mapping.pop(key,None)
             self.sel=('node',key)
             self.refresh()
+            self.fit()
         if hasattr(self.tree,'popup'):self.tree.popup.destroy()
         menu=self.tree.popup=tk.Menu(self.tree,tearoff=False)
         for f in ['',*sorted(self.d.get('folders',[]))]:
@@ -969,6 +1067,9 @@ class Studio:
         selection=self.tree.selection()
         if not selection:return
         ident=selection[0]
+        if ident.startswith('f'):
+            if self.scope!=ident[1:] or self.sel:self.navigate(ident[1:])
+            return
         if ident not in self.node_keys:return
         k=self.node_keys[ident]
         if self.sel==('node',k):return
@@ -988,8 +1089,12 @@ class Studio:
         self.draw()
 
     def fit(self):
-        if not self.d['entities']:return
-        xs,ys=zip(*(v[:2] for v in self.d['entities'].values()))
+        points=[self.d['entities'][k][:2] for k in self.visible]+[v[:2] for v in self.cards.values()]
+        if not points:
+            self.z,self.ox,self.oy=1,0,0
+            self.draw()
+            return
+        xs,ys=zip(*points)
         w,h=self.c.winfo_width(),self.c.winfo_height()
         a,b=max(xs)-min(xs)+W,max(ys)-min(ys)+H
         self.z=max(.06,min(1,(w-72)/a,(h-90)/b))
@@ -1013,8 +1118,11 @@ class Studio:
         self.saved=deepcopy(d) if path else None
         self.history.clear()
         self.future.clear()
+        self.scope=''
+        self.tree.delete(*self.tree.get_children())
         self.sel=('node',d['start']) if d.get('start') else None
         self.refresh()
+        self.r.update_idletasks()
         self.fit()
 
     def import_source(self,refresh=False):

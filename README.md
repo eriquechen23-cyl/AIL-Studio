@@ -2,7 +2,7 @@
 
 **把現有程式碼轉成可編輯的架構圖與技術文件。** 程式變更後，按一次「更新程式架構」即可重新分析異動檔案，保留節點位置、分類和人工筆記。
 
-**[下載 Windows x64 EXE · v0.12.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.12.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.12.0-alpha.1)
+**[下載 Windows x64 EXE · v0.13.0-alpha.1](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.13.0-alpha.1/AIL-Studio.exe)** · [版本說明](https://github.com/eriquechen23-cyl/AIL-Studio/releases/tag/v0.13.0-alpha.1)
 
 [下載 main 原始碼](https://github.com/eriquechen23-cyl/AIL-Studio/archive/refs/heads/main.zip) · [專案導覽](AIL-Studio.ail) · [分檔文件](AIL-Studio.spec/INDEX.md) · [English](#english) · [回報問題](https://github.com/eriquechen23-cyl/AIL-Studio/issues)
 
@@ -12,7 +12,7 @@
 
 ## 快速開始
 
-1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.12.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。
+1. Windows x64 請下載 [AIL-Studio.exe](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.13.0-alpha.1/AIL-Studio.exe)，直接執行即可。此預覽版未簽章，無需安裝 Python。
 2. 選 **匯入目錄 → 匯入既有程式專案**，指定原始碼資料夾，另存為新的 .ail。想重現上圖可解壓縮本頁的原始碼，選擇含 studio.py 的目錄。
 3. 點選模組查看直接引用關係。按「展開」閱讀介面與行號，在「人工說明」補充設計理由，再套用並儲存。
 4. 修改原始碼後按 **更新程式架構**。底部會列出解析、移除和文件更新數。開啟同名 .spec 資料夾的 INDEX.md 查看圖和文件連結。
@@ -72,10 +72,26 @@ python code_map.py . projects/AIL-Architecture/AIL-Architecture.ail --refresh
 | plan_ail | 預覽或建立新流程，拒絕覆蓋同名目錄 |
 | import_code_project | 匯入指定原始碼或依版本更新既有架構圖，預設只預覽 |
 | list_ail | 列出共用範圍內的畫布 |
+| browse_ail | 預設讀取總覽，可指定 folder 逐層深入，加上 title 讀取單一節點及跨層連線 |
 | read_ail | 讀取已儲存內容與 revision |
 | update_ail | 以 expected_revision 核對版本後，批次修改節點、連線、分類和 Agent 解讀 |
 
 若畫布在專案目錄以外，開啟檔案後，在 MCP 設定勾選「另允許 AI 讀寫目前畫布」，重新複製設定並連線。編輯器每 650 毫秒檢查已開啟的 .ail。若有本機草稿，會暫停同步並顯示「同步衝突」。可另存副本或確認放棄本機修改後載入新版。原始碼的重新掃描需按「更新程式架構」或呼叫 import_code_project。
+
+### 從總覽逐層查看架構
+
+畫布與 MCP 共用 `folder` 路徑。規劃時把主要職責放在第一層，再依子系統細分，例如 `開發/後端`。只有實際前置工作才填入 `after`。未分類的節點會留在總覽。點選資料夾卡片進入下一層，按「上一層」返回，跨資料夾編輯連線時選「全部節點」。
+
+Agent 先用 `list_ail` 取得 canvas，再依序呼叫 `browse_ail`。以庫存範例為例，每次都帶入同一個 canvas。
+
+| 參數 | 讀取範圍 |
+| --- | --- |
+| 只傳 canvas | L0 總覽，含規格、開發、測試與彙整連線 |
+| `folder="開發"` | L1 前端、後端 |
+| `folder="開發/後端"` | L2 庫存服務節點名稱 |
+| 再加 `title="庫存服務"` | 說明、技術資料與直接連線 |
+
+當層連線依方向和種類計數，`relation` 代表人工連線，`import` 代表程式引用。調整層級時用 `browse_ail` 回傳的 revision 呼叫 `update_ail`，只修改目標節點的 folder 即可保留原有相依關係。
 
 ### 從原始碼執行（開發者選用）
 
@@ -191,7 +207,7 @@ python ail_agent.py examples/agent-plan.json --create
 
 Imagine building a stock dashboard. Daily quotes and industry codes can load concurrently. The report needs both. Draw two branches from START and connect them to the report. The exported `wait_for_all` list makes that dependency explicit.
 
-1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.12.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes a stdio MCP server. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
+1. [Download AIL-Studio.exe for Windows x64](https://github.com/eriquechen23-cyl/AIL-Studio/releases/download/v0.13.0-alpha.1/AIL-Studio.exe) and select **English**. This unsigned preview runs without Python. The same EXE includes a stdio MCP server. Click **MCP** to copy the config, restart your AI client and use **plan_ail** to create a new project. Edit a node directly, use **Expand** to inspect dependencies, and type / at the beginning of a line for blocks. Architecture templates use Traditional Chinese.
 2. Open **02 Industry report** and select **Preview**. The editor simulates task timing locally. It does not run the tasks or contact external services.
 3. Choose **Export Markdown → Single file** and save the file as `SPEC.md`. Add your acceptance criteria, then share it with your coding agent.
 

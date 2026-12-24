@@ -6,7 +6,7 @@ from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 
-from studio import check_folders, dependencies, ensure_dirs, export_pages, folder, md_ids, project
+from studio import check_folders, dependencies, ensure_dirs, export_pages, folder, md_ids, project, level_graph
 
 ROOT = (Path.home() / 'AIL-Studio' / 'projects' if getattr(sys, 'frozen', False)
         else Path(__file__).resolve().parent / 'projects')
@@ -61,7 +61,7 @@ def generate(plan, create=False, root=ROOT):
     target = root / name
     filename = name + '.ail'
     result = dict(canvas=str(target/filename), folders=d['folders'],
-                  dependencies=dependencies(d), created=False)
+                  dependencies=dependencies(d), overview=level_graph(d), created=False)
     if create:
         ensure_dirs({}, root)
         if target.exists() or target.is_symlink():

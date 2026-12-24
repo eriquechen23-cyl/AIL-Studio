@@ -4,6 +4,9 @@ from pathlib import Path
 active='zh-TW'
 settings=Path.home()/'.ail-studio'/'language.json'
 EN={
+    "總覽": "Overview",
+    "上一層": "Up",
+    "全部節點": "All nodes",
     "取消原始碼目錄": "Remove source directory",
     "允許 AI 分析指定原始碼目錄": "Allow AI to analyze a source directory",
     "選擇程式專案目錄": "Choose source directory",

@@ -22,17 +22,39 @@ async def check_live(client,canvas):
     listed=(await call('list_ail'))['canvases']
     assert any(canvas.samefile(candidate) for candidate in listed), (canvas,listed)
     info=await call('read_ail',canvas=path)
+    overview=await call('browse_ail',canvas=path)
+    assert overview['level']==0 and '庫存服務' not in str(overview)
+    assert any(e['source']=='folder:開發' and e['target']=='folder:測試' and e['count']==2 for e in overview['edges'])
+    branch=await call('browse_ail',canvas=path,folder='開發')
+    assert branch['level']==1 and len(branch['folders'])==2
+    leaf=await call('browse_ail',canvas=path,folder='開發/後端')
+    assert leaf['nodes']==['庫存服務'] and leaf['parent']=='開發'
+    detail=await call('browse_ail',canvas=path,folder='開發/後端',title='庫存服務')
+    assert detail['description'] and len(detail['relations'])==2 and detail['revision']==info['revision']
+    assert (await client.call_tool('browse_ail',dict(canvas=path,folder='未知'))).isError
     root=tk.Tk()
     try:
         app=Studio(root)
         app.change(info['document'],path)
+        assert '開發' in app.cards and '庫存服務' not in app.visible
+        from types import SimpleNamespace
+        for name in ['開發','開發/後端']:
+            x,y,_=app.cards[name]
+            app.press(SimpleNamespace(x=app.ox+(x+50)*app.z,y=app.oy+(y+50)*app.z))
+            root.update()
+        assert list(app.visible)==['庫存服務']
+        app.up.invoke()
+        assert app.scope=='開發'
+        app.navigate(None)
+        assert len(app.visible)==len(app.d['entities'])
+        app.navigate('開發/後端')
         app.sel=('node','庫存服務')
         app.refresh()
         root.update()
         ident=app.d['file_ids']['庫存服務']
         old=canvas.with_suffix('.spec')/'開發/後端'/(ident+'.md')
         with old.open('a',encoding='utf8') as out:out.write('保留筆記')
-        args=dict(canvas=path,expected_revision=info['revision'],changes=[
+        args=dict(canvas=path,expected_revision=detail['revision'],changes=[
             dict(action='edit',title='庫存服務',rename='庫存 API',folder='後端',description='## 查詢庫存'),
             dict(action='add',title='稽核',after=['庫存 API']),
             dict(action='edit',title='整合驗收',after=['稽核','商品清單'])])
