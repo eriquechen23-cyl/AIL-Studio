@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['record_demo.py']
+    paths: ['app/recordings/record_demo.py']
 permissions:
   contents: write
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth imagemagick python3-tk fonts-noto-cjk
-          xvfb-run -a -s "-screen 0 1260x800x24" /usr/bin/python3 record_demo.py
+          xvfb-run -a -s "-screen 0 1260x800x24" /usr/bin/python3 app/recordings/record_demo.py
           for file in docs/quotes.gif docs/industry.gif; do
             test "$(identify "$file" | wc -l)" -ge 18
           done
