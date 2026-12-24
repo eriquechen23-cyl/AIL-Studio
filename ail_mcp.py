@@ -6,7 +6,7 @@ from typing import Literal
 from ail_agent import ROOT, generate
 from live_project import writing, write_canvas, revision
 from code_map import import_code, linked
-from studio import validate, dependencies, md_ids, drop_node, folder, export_pages, level_graph, description
+from studio import validate, dependencies, md_ids, drop_node, folder, export_pages, level_graph, description, level_description
 import code_map
 
 server = FastMCP('AIL Studio', instructions='Start with list_ail and browse_ail at root. Drill into relevant folder paths, then request individual titles. Plan nested responsibility groups using folder paths. Keep after for actual dependencies only.')
@@ -81,6 +81,7 @@ def browse_ail(canvas: str, folder: str = '', title: str | None = None) -> dict:
     view=level_graph(d,folder)
     result.update(project=d.get('project',''),summary=d.get('summary',''))
     if title is None:
+        view['description']=level_description(d,folder)
         return {**result,**view}
     if title not in view['nodes']:raise ValueError('Expected a direct node in this folder')
     def incident(edges):
@@ -152,8 +153,9 @@ def apply_change(d, op):
 
 @server.tool()
 def update_ail(canvas: str, expected_revision: str, changes: list[Change],
-               summary: str | None = None, preview: bool = False) -> dict:
-    """Apply ordered changes with revision from browse_ail or read_ail. Set folder to a nested path to regroup without changing dependencies. Preview first. Remove only when requested. Reread on conflict."""
+               summary: str | None = None, preview: bool = False,
+               folder_descriptions: dict[str,str] | None = None) -> dict:
+    """Apply changes with revision from browse_ail or read_ail. Use summary for overview text and folder_descriptions keyed by full folder path for descriptions. Empty text clears a folder description. Preview first and reread on conflict."""
     path=allowed(canvas)
     with writing(path,expected_revision):
         snapshot=read_ail(str(path))
@@ -162,6 +164,12 @@ def update_ail(canvas: str, expected_revision: str, changes: list[Change],
         if d['version']!=2:raise ValueError('Only v2 canvases can be updated')
         if summary is not None:d['summary']=summary
         for op in changes:apply_change(d,op)
+        if folder_descriptions:
+            descriptions=d.setdefault('folder_descriptions',{})
+            for directory,text in folder_descriptions.items():
+                if directory not in d.get('folders',[]):raise ValueError('Unknown folder: '+directory)
+                if text:descriptions[directory]=text
+                else:descriptions.pop(directory,None)
         deps=dependencies(d)
         md_ids(d)
         result={'canvas':str(path),'dependencies':deps,'preview':preview,'revision':expected_revision}

@@ -1,6 +1,6 @@
 {
   "name": "ail-studio",
-  "version": "0.15.0-alpha.1",
+  "version": "0.16.0-alpha.1",
   "description": "以本機 ail-studio MCP 規劃、讀取和修改架構畫布。",
   "skills": "./skills/",
   "interface": {

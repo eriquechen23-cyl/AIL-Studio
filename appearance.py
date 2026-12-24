@@ -72,6 +72,9 @@ def configure(root):
     style.layout('AIL.Treeview',[('Treeview.treearea',{'sticky':'nswe'})])
     style.map('AIL.Treeview', background=[('selected',color(SELECTION))],
               foreground=[('selected',color(INK))])
+    style.configure('AIL.Treeview.Heading',background=color(CANVAS),foreground=color(MUTED),
+                    bordercolor=color(CANVAS),lightcolor=color(CANVAS),darkcolor=color(CANVAS),
+                    borderwidth=0,relief='flat',font=('Microsoft JhengHei UI',-13,'bold'))
     style.configure('Menu.Treeview', background=color(SURFACE),fieldbackground=color(SURFACE),
                     foreground=color(INK),borderwidth=0,relief='flat',rowheight=34,
                     font=('Microsoft JhengHei UI',-14))

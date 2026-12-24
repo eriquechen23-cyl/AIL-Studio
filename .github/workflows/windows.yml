@@ -31,13 +31,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/AIL-Studio.exe --generate-notes --draft
-      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.15.0 alpha 1'
+      - if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release AIL Studio 0.16.0 alpha 1'
         env:
           GH_TOKEN: ${{ github.token }}
         name: Publish Windows x64 preview
         run: |
           $hash = (Get-FileHash dist/AIL-Studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Built SHA256 $hash"
-          gh release create v0.15.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.15.0 alpha 1 · Themes and connection tracing" --notes "Windows x64 · 未簽章預覽版，免安裝 Python。右上角可切換亮色與深色，並記住偏好。點上方層級路徑可返回上層並恢復縮放與平移。點總覽的連線可查看實際來源和目標，再點節點名稱就能跳轉。SHA256 $hash"
+          gh release create v0.16.0-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.16.0 alpha 1 · Search and interactive HTML export" --notes "Windows x64 · 未簽章預覽版，免安裝 Python。總覽與各資料夾都可編輯層級說明，單擊查看、雙擊進入下一層。Ctrl+K 搜尋整個專案並跳至結果。從匯出選單建立可離線瀏覽的單檔 HTML，支援層級導覽與點線追蹤。SHA256 $hash"
     permissions:
       contents: write

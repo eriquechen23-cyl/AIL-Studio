@@ -45,7 +45,12 @@ async def check_live(client,canvas):
         branch_camera=None
         for name in ['開發','開發/後端']:
             x,y,_=app.cards[name]
-            app.press(SimpleNamespace(x=app.ox+(x+50)*app.z,y=app.oy+(y+50)*app.z))
+            point=SimpleNamespace(x=app.ox+(x+50)*app.z,y=app.oy+(y+50)*app.z)
+            previous=app.scope
+            app.press(point)
+            assert app.scope==previous and app.sel==('folder',name)
+            assert 'level_description' in app.inputs
+            app.open_canvas_node(point)
             root.update()
             if name=='開發':
                 app.zoom(1.2)
@@ -90,9 +95,12 @@ async def check_live(client,canvas):
             dict(action='edit',title='庫存服務',rename='庫存 API',folder='後端',description='## 查詢庫存'),
             dict(action='add',title='稽核',after=['庫存 API']),
             dict(action='edit',title='整合驗收',after=['稽核','商品清單'])])
+        args['folder_descriptions']={'開發':'前端、後端與串接工作。'}
         await call('update_ail',preview=True,**args)
+        assert not (await call('browse_ail',canvas=path,folder='開發'))['description']
         assert old.is_file() and '稽核' not in canvas.read_text(encoding='utf8')
         result=await call('update_ail',**args)
+        assert (await call('browse_ail',canvas=path,folder='開發'))['description']=='前端、後端與串接工作。'
         assert (await client.call_tool('update_ail',args)).isError
         await asyncio.sleep(.8)
         root.update()

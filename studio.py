@@ -1,6 +1,7 @@
 from reader import Reader, BlockEditor
 from overview import arrange
 import appearance as ui
+import architecture_html
 import live_project as live
 import code_map
 import language
@@ -57,6 +58,14 @@ def check_folders(d):
         seen.add(path.casefold())
     if any(k not in d['entities'] or k==d.get('start') or v not in folders for k,v in mapping.items()):
         raise ValueError('node_dirs')
+    descriptions=d.get('folder_descriptions',{})
+    if not isinstance(descriptions,dict) or any(k not in folders or not isinstance(v,str)
+                                                for k,v in descriptions.items()):
+        raise ValueError('folder_descriptions')
+
+
+def level_description(d,path):
+    return d.get('folder_descriptions',{}).get(path,'') if path else d.get('summary','')
 
 def ensure_dirs(d,base,create=True):
     check_folders(d)
@@ -385,6 +394,54 @@ def level_graph(d,path='',*,include_members=False):
                 folders=[dict(path=f,count=n) for f,n in groups.items()],nodes=direct,
                 edges=edges)
 
+
+def project_search_records(d):
+    paths=d.get('node_dirs',{})
+    records=[('folder','',d.get('project','AIL Studio'),'',level_description(d,''))]
+    records.extend(('folder',path,path.rsplit('/',1)[-1],path,level_description(d,path))
+                   for path in d.get('folders',[]))
+    records.extend(('node',title,title,paths.get(title,''),description(d,title))
+                   for title in d['entities'])
+    return records
+
+
+def search_project(records,query):
+    words=query.casefold().split()
+    ranked=[]
+    for record in records:
+        _,_,name,path,body=record
+        fields=[name.casefold(),path.casefold(),body.casefold()]
+        score=0
+        for word in words:
+            weight=next((i for i,field in enumerate(fields) if word in field),None)
+            if weight is None:break
+            score+=weight
+        else:
+            ranked.append((score,name.casefold(),path.casefold(),record))
+    return [entry[-1] for entry in sorted(ranked)]
+
+
+def export_architecture(d):
+    labels={key:tr(value) for key,value in {
+        'overview':'總覽','graph':'架構圖','empty':'此層沒有節點。','noDescription':'尚無說明。',
+        'nodes':'節點','node':'節點','imports':'程式引用','relations':'人工關係','source':'來源','target':'目標',
+    }.items()}
+    paths=['',*d.get('folders',[])]
+    levels={path:architecture_html.layout(dict(level_graph(d,path,include_members=True),
+                                               description=level_description(d,path)))
+            for path in paths}
+    nodes={k:dict(folder=d.get('node_dirs',{}).get(k,''),description=description(d,k) or
+                  (level_description(d,'') if k==d.get('start') else ''),incoming=[],outgoing=[])
+           for k in d['entities']}
+    connections=d['relations']+(code_map.edges(d) if 'code_map' in d else [])
+    for source,relation,target in connections:
+        nodes[source]['outgoing'].append((relation,target))
+        nodes[target]['incoming'].append((relation,source))
+    labels.update(incoming=tr('上游'),outgoing=tr('下游'))
+    return architecture_html.render(dict(project=d.get('project','AIL Studio'),language=language.active,
+                                         labels=labels,levels=levels,nodes=nodes,
+                                         width=architecture_html.CARD_WIDTH,height=architecture_html.CARD_HEIGHT))
+
 SHAPES = {'process':'處理', 'decision':'判斷', 'terminator':'開始／結束',
           'data':'輸入／輸出', 'document':'文件'}
 
@@ -415,6 +472,7 @@ class Studio:
         self.rendered_scope=''
         self.viewports={}
         self.description_window=None
+        self.search_window=None
         self.sel=('node','START')
         self.inputs={}
         self.build()
@@ -445,9 +503,10 @@ class Studio:
         button(head,tr('另存'),lambda:self.save(True))
         button(head,'MCP',self.mcp_settings,BG,TEAL)
         self.reload_btn=button(head,tr('同步'),self.reload_external,BG,TEAL)
-        self.export_btn=button(head,tr('匯出 Markdown ▾'),self.export_menu,TEAL,WHITE,side='right',padx=16)
+        self.export_btn=button(head,tr('匯出 ▾'),self.export_menu,TEAL,WHITE,side='right',padx=12)
         button(head,'English' if language.active=='zh-TW' else '繁體中文',self.switch_language,BG,TEAL,side='right')
         self.theme_button=button(head,self.theme_label(),self.switch_theme,BG,TEAL,side='right',padx=6)
+        button(head,tr('搜尋'),self.open_search,BG,TEAL,side='right')
         left=row(r,side='left',fill='y',padx=(0,1))
         left.config(width=225)
         left.pack_propagate(False)
@@ -507,6 +566,7 @@ class Studio:
         r.bind('<Control-s>',lambda e:self.save())
         r.bind('<Control-n>',lambda e:self.open(True))
         r.bind('<Control-o>',lambda e:self.open())
+        r.bind('<Control-k>',self.open_search)
         self.c.bind('<Control-z>',lambda e:self.undo())
         self.c.bind('<Control-y>',lambda e:self.undo(True))
         r.protocol('WM_DELETE_WINDOW',lambda:r.destroy() if self.leave() else None)
@@ -584,6 +644,8 @@ class Studio:
     def local_changes(self):
         if self.d!=self.saved:return True
         if not self.inputs:return False
+        if 'level_description' in self.inputs:
+            return self.inputs['level_description'].get('1.0','end-1c')!=level_description(self.d,self.inspected_level())
         kind,k=self.sel
         values={name:w.get('1.0','end-1c') for name,w in self.inputs.items()}
         if kind=='edge':return values['name']!=self.d['relations'][k][1]
@@ -622,12 +684,16 @@ class Studio:
             old=self.sel[1]
             ident=self.d['file_ids'].get(old)
             selected=next((k for k,v in ids.items() if v==ident),old if old in ids else None)
+            selected=('node',selected) if selected else None
+        elif self.sel and self.sel[0]=='folder':
+            path=self.sel[1]
+            if not path or path in incoming.get('folders',[]):selected=self.sel
         if self.d!=incoming:self.mark()
         previous=(self.scope,self.cards)
         self.d=incoming
         self.saved=deepcopy(incoming)
         self.disk_revision=revision
-        self.sel=('node',selected) if selected else None
+        self.sel=selected
         self.refresh()
         if previous!=(self.scope,self.cards) or any(not (0<=self.pos(k)[0]<=self.c.winfo_width()-W*self.z and
                     0<=self.pos(k)[1]<=self.c.winfo_height()-H*self.z) for k in self.visible):
@@ -696,6 +762,17 @@ class Studio:
     def sync(self):
         if not self.inputs:return
         vals={k:w.get('1.0','end-1c') for k,w in self.inputs.items()}
+        if 'level_description' in vals:
+            path=self.inspected_level()
+            value=vals['level_description']
+            if value!=level_description(self.d,path):
+                self.mark()
+                if path:
+                    descriptions=self.d.setdefault('folder_descriptions',{})
+                    if value:descriptions[path]=value
+                    else:descriptions.pop(path,None)
+                else:self.d['summary']=value
+            return
         typ,k=self.sel
         if typ=='node':
             title=vals['title'].strip()
@@ -730,6 +807,8 @@ class Studio:
             self.rendered_scope=self.scope
         self.prepare_level()
         if self.sel and self.sel[0]=='trace' and self.sel[1] not in self.trace_links:self.sel=None
+        if self.sel and self.sel[0]=='folder' and self.sel[1] and self.sel[1] not in self.d.get('folders',[]):
+            self.sel=None
         self.inputs={}
         for w in self.side.winfo_children():w.destroy()
         p=self.side
@@ -744,8 +823,21 @@ class Studio:
         if self.overview_routes:
             self.tip.config(text=tr('點選連線追蹤來源與目標   ·   拖曳空白處平移   ·   滾輪縮放'))
         trace=self.sel and self.sel[0]=='trace'
-        label(p,tr('連線追蹤') if trace else tr('屬性'),16,INK,True,anchor='w',padx=16,pady=16)
-        if self.sel:
+        layer=(self.sel is None and self.scope is not None) or (
+            self.sel and (self.sel[0]=='folder' or
+                          self.sel==('node',self.d.get('start')) and self.scope==''))
+        heading='連線追蹤' if trace else '層級說明' if layer else '屬性'
+        label(p,tr(heading),16,INK,True,anchor='w',padx=16,pady=16)
+        if layer:
+            path=self.inspected_level()
+            label(p,path or tr('總覽'),16,TEAL,True,anchor='w',padx=16).configure(wraplength=275,justify='left')
+            if self.sel and self.sel[0]=='folder' and path!=self.scope:
+                label(p,tr('連點兩下資料夾可進入該層。'),13,MUTED,anchor='w',padx=16,pady=(8,0))
+            self.field('level_description',tr('說明'),level_description(self.d,path),9)
+            button(p,tr('套用變更'),self.apply,TEAL,WHITE,'top',fill='x',padx=16,pady=12)
+            if self.sel==('node',self.d.get('start')):
+                button(p,tr('節點文件'),lambda:self.split(True),BG,TEAL,'top',fill='x',padx=16)
+        elif self.sel:
             typ,k=self.sel
             if typ=='node':
                 label(p,k[:24],16,TEAL,True,anchor='w',padx=16)
@@ -775,7 +867,7 @@ class Studio:
                 self.field('name',tr('關係名稱   Relation'),r,2)
             else:
                 self.render_trace(p,k)
-        if self.inputs:
+        if self.inputs and not layer:
             if 'description' in self.inputs:
                 actions=row(p,side='bottom',fill='x',padx=12,pady=10)
                 button(actions,tr('套用變更'),self.apply,TEAL,WHITE)
@@ -788,11 +880,13 @@ class Studio:
             else:
                 button(p,tr('套用變更'),self.apply,TEAL,WHITE,'top',fill='x',padx=16,pady=12)
                 button(p,tr('刪除連線'),self.remove,WHITE,ui.DANGER,'top',fill='x',padx=16)
-        elif not trace:
+        elif not trace and not layer:
             if self.d.get('summary'):
                 label(p,self.d['project'],15,TEAL,True,anchor='w',padx=16,pady=6)
                 label(p,self.d['summary'],14,INK,anchor='w',padx=16,pady=8).config(wraplength=214,justify='left')
             label(p,tr('從左側加入實體，接著從\nSTART 右側的圓點拉出連線。\n\n點選線上的名稱可編輯關係。'),13,MUTED,anchor='w',padx=16,pady=16).config(justify='left')
+        for field in self.inputs.values():
+            field.bind('<Control-k>',self.open_search)
         if changed_scope:
             viewport=self.viewports.get(self.scope)
             if viewport is None:self.fit()
@@ -801,6 +895,10 @@ class Studio:
                 self.draw()
         else:self.draw()
         self.refresh_description()
+
+    def inspected_level(self):
+        if self.sel and self.sel[0]=='folder':return self.sel[1]
+        return self.scope or ''
 
     def endpoint_button(self,parent,role,key):
         control=button(parent,role+'  ›  '+key,lambda:self.locate_node(key),BG,TEAL,
@@ -994,7 +1092,8 @@ class Studio:
             self.edges[line]=selection
         for path,(u,v,n) in self.cards.items():
             x,y=self.ox+u*z,self.oy+v*z
-            c.create_rectangle(x,y,x+w,y+h,fill=color(ui.GROUP),outline=color(LINE),width=2)
+            active=self.sel==('folder',path)
+            c.create_rectangle(x,y,x+w,y+h,fill=color(ui.GROUP),outline=color(TEAL if active else LINE),width=2)
             name=path.split('/')[-1]
             c.create_text(x+16*z,y+34*z,text=name[:10]+('…' if len(name)>10 else ''),
                           anchor='w',font=font(16*z,True),fill=color(INK))
@@ -1130,12 +1229,27 @@ class Studio:
         return None
 
     def open_canvas_node(self,event):
+        path=self.folder_at(event.x,event.y)
+        if path is not None and self.sel==('folder',path):
+            self.navigate(path)
+            return 'break'
         key=self.hit(event)
         if key is None or self.sel!=('node',key):return
         if any(abs(event.x-x)<14 and abs(event.y-y)<14 for x,y in self.output_ports(key).values()):
             return
         self.read_description()
         return 'break'
+
+    def folder_at(self,x,y):
+        for path,(u,v,_) in self.cards.items():
+            left,top=self.ox+u*self.z,self.oy+v*self.z
+            if left<=x<=left+W*self.z and top<=y<=top+H*self.z:return path
+
+    def inspect_folder(self,path):
+        if self.sel==('folder',path):return
+        self.sync()
+        self.sel=('folder',path)
+        self.refresh()
 
     def connection_at(self,x,y):
         def distance(item):
@@ -1167,11 +1281,10 @@ class Studio:
                     self.drag=('wire',k,branch,e.x,e.y)
                     self.tip.config(text=tr('拖到另一張卡片，放開以連接'))
                     return
-        for path,(u,v,_) in self.cards.items():
-            x,y=self.ox+u*self.z,self.oy+v*self.z
-            if x<=e.x<=x+W*self.z and y<=e.y<=y+H*self.z:
-                self.navigate(path)
-                return
+        path=self.folder_at(e.x,e.y)
+        if path is not None:
+            self.inspect_folder(path)
+            return
         k=self.hit(e)
         if k:
             self.sel=('node',k)
@@ -1251,7 +1364,7 @@ class Studio:
         if min(x,y)<0 or x+W*self.z>self.c.winfo_width() or y+H*self.z>self.c.winfo_height():self.fit()
 
     def remove(self):
-        if not self.sel or self.sel[0]=='trace':return
+        if not self.sel or self.sel[0] not in ('node','edge'):return
         self.sync()
         t,k=self.sel
         if t=='node' and k==self.d.get('start'):return
@@ -1278,6 +1391,11 @@ class Studio:
                 t.selection_set(ident)
                 t.focus(ident)
                 t.see(ident)
+        if self.sel and self.sel[0]=='folder':
+            ident='f'+self.sel[1]
+            t.selection_set(ident)
+            t.focus(ident)
+            t.see(ident)
 
     def current_folder(self):
         selection=self.tree.selection()
@@ -1332,13 +1450,17 @@ class Studio:
         if not selection:return
         ident=selection[0]
         if ident.startswith('f'):
-            if self.scope!=ident[1:] or self.sel:self.navigate(ident[1:])
+            self.inspect_folder(ident[1:])
             return
         if ident not in self.node_keys:return
         self.locate_node(self.node_keys[ident])
 
     def open_tree_node(self,event):
-        key=self.node_keys.get(self.tree.identify_row(event.y))
+        ident=self.tree.identify_row(event.y)
+        if ident.startswith('f'):
+            self.navigate(ident[1:])
+            return 'break'
+        key=self.node_keys.get(ident)
         if key is None:return
         self.locate_node(key)
         self.read_description()
@@ -1355,6 +1477,80 @@ class Studio:
             self.ox+=width/2-x-W*self.z/2
             self.oy+=height/2-y-H*self.z/2
             self.draw()
+
+    def open_search(self,event=None):
+        win=self.search_window
+        if win is not None and win.winfo_exists():
+            win.lift()
+            return 'break'
+        self.apply()
+        records=project_search_records(self.d)
+        win=self.search_window=ui.window(self.r)
+        win.title(tr('全專案搜尋'))
+        win.transient(self.r)
+        win.geometry('650x440')
+        win.minsize(460,320)
+        label(win,tr('全專案搜尋'),20,INK,True,padx=18,pady=(16,4),anchor='w')
+        label(win,tr('搜尋名稱、資料夾或說明'),13,MUTED,padx=18,pady=(0,10),anchor='w')
+        query=tk.StringVar(master=win)
+        entry=tk.Entry(win,textvariable=query,font=font(16),relief='flat',bg=color(BG),fg=color(INK),
+                       insertbackground=color(INK),selectbackground=color(ui.SELECTION),
+                       selectforeground=color(INK),highlightthickness=1,highlightbackground=color(LINE),
+                       highlightcolor=color(TEAL))
+        entry.pack(fill='x',padx=18,ipady=8)
+        hint=label(win,'',13,MUTED,side='bottom',fill='x',padx=18,pady=(0,14))
+        outer=row(win,fill='both',expand=True,padx=18,pady=12)
+        tree=ttk.Treeview(outer,columns=('path',),show='tree headings',style='AIL.Treeview',selectmode='browse')
+        tree.heading('#0',text=tr('結果'))
+        tree.heading('path',text=tr('位置'))
+        tree.column('#0',width=260,minwidth=150)
+        tree.column('path',width=300,minwidth=150)
+        scroll=ttk.Scrollbar(outer,command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y')
+        tree.pack(fill='both',expand=True)
+        found=[]
+
+        def update(*_):
+            found[:]=search_project(records,query.get())
+            tree.delete(*tree.get_children())
+            for index,(kind,_,name,path,_) in enumerate(found):
+                prefix=tr('資料夾') if kind=='folder' else tr('節點')
+                tree.insert('','end',iid=str(index),text=prefix+' · '+name,values=(path or tr('總覽'),))
+            if found:
+                tree.selection_set('0')
+                tree.focus('0')
+            hint.config(text=tr('↑↓ 選擇   Enter 跳轉   Esc 關閉') if found else tr('沒有符合的結果。'))
+
+        def step(delta):
+            if found:
+                index=min(len(found)-1,max(0,int(tree.focus() or '0')+delta))
+                tree.selection_set(str(index))
+                tree.focus(str(index))
+                tree.see(str(index))
+            return 'break'
+
+        def jump(item=None):
+            item=item if item is not None else tree.focus()
+            if not item:return 'break'
+            kind,key,_,path,_=found[int(item)]
+            win.destroy()
+            if kind=='folder':self.navigate(key)
+            else:
+                if self.scope is None:self.navigate(path)
+                self.locate_node(key)
+            return 'break'
+
+        query.trace_add('write',update)
+        entry.bind('<Up>',lambda e:step(-1))
+        entry.bind('<Down>',lambda e:step(1))
+        win.bind('<Return>',lambda e:jump())
+        win.bind('<Escape>',lambda e:win.destroy())
+        tree.bind('<Double-Button-1>',lambda e:jump(tree.identify_row(e.y)))
+        update()
+        win.grab_set()
+        entry.focus_set()
+        return 'break'
 
     def zoom(self,f,x=None,y=None):
         if x is None:x,y=self.c.winfo_width()/2,self.c.winfo_height()/2
@@ -1463,7 +1659,24 @@ class Studio:
         menu=ui.Menu(self.export_btn)
         menu.add_command(label=tr('單檔 · 完整規格 Markdown'),command=lambda:self.save(True,True))
         menu.add_command(label=tr('分檔 · 索引與節點 Markdown'),command=self.split)
+        menu.add_command(label=tr('單檔 · 可瀏覽 HTML 架構圖'),command=self.export_html)
         menu.tk_popup(self.export_btn.winfo_rootx(),self.export_btn.winfo_rooty()+self.export_btn.winfo_height())
+
+    def export_html(self):
+        self.apply()
+        path=fd.asksaveasfilename(parent=self.r,defaultextension='.html',
+                                   filetypes=[('HTML','*.html')],
+                                   initialfile=Path(self.path).stem if self.path else 'architecture')
+        if not path:return False
+        try:
+            file=Path(path)
+            if file.suffix.lower() not in ('.html','.htm'):raise ValueError(tr('請選擇 .html 檔案'))
+            file.write_text(export_architecture(validate(self.d)),encoding='utf8')
+            self.tip.config(text=tr('已匯出 HTML')+'  ·  '+str(file))
+            return True
+        except (ValueError,OSError) as ex:
+            msg.showerror(tr('無法儲存'),str(ex))
+            return False
 
     def split(self,focus=False):
         self.apply()
@@ -1726,7 +1939,13 @@ if __name__=='__main__':
         link(workflow,'START','Check')
         app.change(workflow,confirmed=True)
         assert app.overview_routes and list(app.visible)==['START']
-        app.navigate('Flow')
+        x,y,_=app.cards['Flow']
+        folder_point=SimpleNamespace(x=app.ox+(x+40)*app.z,y=app.oy+(y+40)*app.z)
+        app.press(folder_point)
+        assert app.scope=='' and app.sel==('folder','Flow')
+        app.inputs['level_description'].insert('1.0','Smoke test folder description')
+        app.open_canvas_node(folder_point)
+        assert app.scope=='Flow' and level_description(app.d,'Flow')=='Smoke test folder description'
         for branch,target,name in [('yes','Accept',tr('是')),('no','Reject',tr('否'))]:
             x,y=app.output_ports('Check')[branch]
             app.press(SimpleNamespace(x=x,y=y))
@@ -1747,6 +1966,25 @@ if __name__=='__main__':
             assert ui.name==theme and app.c['bg']==color(BG)
             assert app.description_reader.text['bg']==color(WHITE)
             assert app.inputs['description'].get('1.0','end-1c')=='draft'
+        app.c.focus_force()
+        app.c.event_generate('<Control-k>')
+        root.update()
+        search=app.search_window
+        entry=next(w for w in search.winfo_children() if isinstance(w,tk.Entry))
+        entry.insert(0,'Accept')
+        entry.focus_force()
+        entry.event_generate('<Return>')
+        root.update()
+        assert app.sel==('node','Accept') and not search.winfo_exists()
+        from unittest.mock import patch
+        with TemporaryDirectory() as temp:
+            target=Path(temp)/'architecture.html'
+            with patch.object(fd,'asksaveasfilename',return_value=str(target)):
+                assert app.export_html()
+            html=target.read_text(encoding='utf8')
+            data=json.loads(html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+            assert data['levels']['Flow']['description']=='Smoke test folder description'
+            assert data['nodes']['Accept']['folder']=='Flow'
         root.destroy()
     else:root.mainloop()
 

@@ -62,6 +62,30 @@ class Tests(unittest.TestCase):
         del self.doc['entities']['B']
         with self.assertRaises(ValueError):validate(self.doc)
 
+    def test_search_through_folder_descriptions_and_node_text(self):
+        from studio import project_search_records, search_project
+        doc=dict(self.doc,folders=['Backend'],node_dirs={'B':'Backend'},
+                 folder_descriptions={'Backend':'Module reference'},project='Demo')
+        doc['entities']['B'][2]='Fetch API'
+        records=project_search_records(doc)
+        self.assertEqual(search_project(records,'BACKEND api')[0][:2],('node','B'))
+        self.assertEqual(search_project(records,'module reference')[0][:2],('folder','Backend'))
+        self.assertEqual(search_project(records,'unmatched'),[])
+
+    def test_html_export_contains_safe_hierarchy_and_connections(self):
+        from studio import export_architecture
+        title='</script><script>example()</script>'
+        doc=dict(self.doc,project=title,folders=['Docs'],node_dirs={'B':'Docs'},
+                 folder_descriptions={'Docs':'Reference'})
+        page=export_architecture(validate(doc))
+        self.assertNotIn(title,page)
+        payload=page.split('<script id="data" type="application/json">')[1].split('</script>')[0]
+        data=json.loads(payload)
+        self.assertEqual(data['project'],title)
+        self.assertEqual(data['levels']['Docs']['description'],'Reference')
+        self.assertEqual(data['levels']['']['edges'][0]['members'],[['A','包含','B']])
+        self.assertEqual(data['nodes']['B']['incoming'],[['包含','A']])
+
     def test_project(self):
         from studio import project
         doc=project(' 行情 ')
