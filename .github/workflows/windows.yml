@@ -40,6 +40,11 @@ jobs:
         run: |
           $hash = (Get-FileHash dist/AIL-Studio.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "Built SHA256 $hash"
-          gh release create v0.18.1-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.18.1 alpha 1 · Application layout" --notes "Windows x64 · 未簽章預覽版。Python 原始碼移至 app/，測試與錄製腳本分別放在 app/tests/ 和 app/recordings/。更新啟動、打包和 MCP 路徑，原有 projects/ 位置及 EXE 啟動參數不變。SHA256 $hash"
+          $result = gh release create v0.18.1-alpha.1 dist/AIL-Studio.exe --target "${{ github.sha }}" --prerelease --title "AIL Studio 0.18.1 alpha 1 · Application layout" --notes "Windows x64 · 未簽章預覽版。Python 原始碼移至 app/，測試與錄製腳本分別放在 app/tests/ 和 app/recordings/。更新啟動、打包和 MCP 路徑，原有 projects/ 位置及 EXE 啟動參數不變。SHA256 $hash" 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::Release failed $($result -join ' ')"
+            exit 1
+          }
+          Write-Host $result
     permissions:
       contents: write
