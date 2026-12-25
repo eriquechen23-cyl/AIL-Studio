@@ -130,7 +130,8 @@ Move-Item -LiteralPath "$skill.new" -Destination $skill -Force -ErrorAction Stop
 在 AIL Studio 點 **MCP → HTTP MCP 設定**。HTTP 預設關閉，監聽位址預設為 `127.0.0.1`。既有 stdio 設定仍可使用。兩種方式共用六個工具，HTTP 也遵守既有的檔案授權範圍。額外的畫布和原始碼目錄可在「HTTPS 與檔案範圍」獨立選擇。
 
 1. **同一台電腦**。啟用 HTTP MCP 後按「啟動」，端點預設為 `http://127.0.0.1:8000/mcp`。如需開啟 EXE 時自動啟動，勾選「自動啟動」並儲存設定。
-2. **指定測試環境**。勾選「允許遠端連線」，選擇本機 IP `172.16.16.87`，Port 填 `8000`，端點填 `/mcp`。產生 API 金鑰，將 `100.1.1.41/32` 加入來源 IP 白名單，再啟動伺服器。白名單比對的是伺服器實際看到的 TCP 對端位址。若有 NAT，請據此填寫。Windows 防火牆也需允許該來源連入指定 Port。
+2. **指定測試環境**。勾選「允許遠端連線」，選擇本機 IP `192.0.2.20`，Port 填 `8000`，端點填 `/mcp`。產生 API 金鑰，將 `198.51.100.41/32` 加入來源 IP 白名單，再啟動伺服器。白名單比對的是伺服器實際看到的 TCP 對端位址。若有 NAT，請據此填寫。Windows 防火牆也需允許該來源連入指定 Port。
+   以上 IP 僅為文件示例，請換成自己的 MCP 監聽位址，以及伺服器實際看到的 n8n 來源 IP。
 3. 在 n8n 加入 **MCP Client** 節點。將 **Server Transport** 設為 **HTTP Streamable**，在 **MCP Endpoint URL** 貼上「複製端點」取得的網址。**Authentication** 選 **Bearer Auth**，將金鑰填入 n8n 的憑證欄位，測試呼叫 `list_ail`。若要把工具交給 AI Agent，加入 **MCP Client Tool**，同樣使用 **HTTP Streamable** 並設定 **Endpoint** 和 **Bearer Auth**。選項可對照 [MCP Client](https://github.com/n8n-io/n8n/blob/master/packages/%40n8n/nodes-langchain/nodes/mcp/McpClient/McpClient.node.ts) 與 [MCP Client Tool](https://github.com/n8n-io/n8n/blob/master/packages/%40n8n/nodes-langchain/nodes/mcp/McpClientTool/McpClientTool.node.ts)。
 
 遠端連線請使用 HTTPS 或已加密的私有網路。直接使用 HTTPS 時，在「HTTPS 與檔案範圍」選擇 PEM 憑證和對應的未加密 PEM 私鑰，並讓 n8n 信任憑證及其主機名稱。桌面版將 HTTP 設定與 Bearer Token 保存於目前使用者的 `%USERPROFILE%\.ail-studio\http-mcp.json`。此檔含金鑰，請避免分享。請求日誌只記錄來源 IP、HTTP 方法和狀態碼，啟停事件另外記錄。
@@ -139,7 +140,7 @@ Move-Item -LiteralPath "$skill.new" -Destination $skill -Force -ErrorAction Stop
 
 ~~~nginx
 location = /mcp {
-    allow 100.1.1.41;
+    allow 198.51.100.41;
     deny all;
     proxy_pass http://127.0.0.1:8000;
     proxy_http_version 1.1;
